@@ -1,5 +1,5 @@
 KartBlitz Leaderboard Backup
-Generated (UTC): 2026-12-16T08:19:20.968Z
+Generated (UTC): 2026-12-16T20:42:33.354Z
 Registered devices: 12
 Saved scores: 465
 Saved online wins: 4
@@ -509,7 +509,7 @@ MACHINE-READABLE JSON (for restore / import)
 ------------------------------------------------------------------------------
 {
   "version": 1,
-  "generatedAt": "2026-12-16T08:19:20.968Z",
+  "generatedAt": "2026-12-16T20:42:33.354Z",
   "deviceCount": 12,
   "scoreCount": 465,
   "onlineWinCount": 4,
