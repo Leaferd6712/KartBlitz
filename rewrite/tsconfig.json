@@ -4,9 +4,10 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true, "allowImportingTsExtensions": true,
-    "types": ["vite/client"],
+    "types": ["vite/client","node"],
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src","tests","training","server","vite.config.ts","playwright.config.ts"]
 }
+
 

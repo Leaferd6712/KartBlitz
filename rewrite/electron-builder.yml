@@ -1,0 +1,12 @@
+appId: dev.kartblitz.preview
+productName: KartBlitz 3D Preview
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop.cjs
+  - package.json
+win:
+  target: portable
+  signAndEditExecutable: false
+npmRebuild: false

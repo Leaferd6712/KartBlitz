@@ -1,3 +1,4 @@
+import {surface,screenEffects} from './effects.ts'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
@@ -8,9 +9,10 @@ import {scenery} from './scenery.ts'
 import {formula,mint} from './model.ts'
 import {type Track,wrap} from './track.ts'
 import {type Car,zoneAt} from './sim.ts'
-export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
+export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint,blur=false){
  const renderer=new T.WebGLRenderer({canvas,antialias:quality===1})
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.15,680)
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.15,680)
  const night=t.id===3||t.id===6
  const horizon=new T.Color(night?0x433760:0xffcba1)
  const fog=new T.FogExp2(horizon,.004)
@@ -42,10 +44,8 @@ export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
  g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals()
  scene.add(new T.Mesh(g,colour===0?road:new T.MeshStandardMaterial({color:colour,side:T.DoubleSide})))
  }
- const noise=new Uint8Array(128*128*4)
- for(let i=0;i<noise.length;i+=4){noise.fill(165+Math.abs(Math.sin(i*4.92)*12944)%69,i,i+3);noise[i+3]=255}
- road.map=new T.DataTexture(noise,128,128);road.map.wrapS=road.map.wrapT=T.RepeatWrapping;road.map.needsUpdate=true
- ribbon(-8,8,0)
+ Object.assign(road,surface());road.normalScale.set(.28,.28);road.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=0.5;')}
+ribbon(-8,8,0)
  for(const d of [-1,1]){
  ribbon(d*8,d*48,night?0x333447:t.id===6?0xd39861:0x59653b,-.04)
  ribbon(d*7.6,d*7.85,0xffffff,.017)
@@ -56,9 +56,11 @@ export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
  const drops=new T.Points(rainGeom,new T.PointsMaterial({color:0xaedaff,size:.055,transparent:true,opacity:.6}))
  drops.frustumCulled=false;scene.add(drops)
  const models:ReturnType<typeof formula>[]=[]
- const composer=quality>=2?new EffectComposer(renderer):null
+ const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
+ const composer=quality>=2?new EffectComposer(renderer,target):null
+ const effects=screenEffects()
  if(composer){
- composer.addPass(new RenderPass(scene,camera))
+ composer.addPass(new RenderPass(scene,camera));composer.addPass(effects)
  composer.addPass(new UnrealBloomPass(new T.Vector2(640,360),night?.18:.14,.25,1.1))
  composer.addPass(new OutputPass())
  }
@@ -68,7 +70,7 @@ export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
  const ratio=Math.min(quality?1:1280/innerWidth,quality?1:720/innerHeight)*scale
  const w=Math.max(1,Math.floor(innerWidth*ratio)),h=Math.max(2,Math.floor(innerHeight*ratio/2)*2)
  if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false);composer?.setSize(w,h)}
- road.roughness=.92-.53*wet;road.metalness=.04+.12*wet
+ road.envMapIntensity=.035+wet*.74;road.envMap=scene.environment;road.roughness=.97-.45*wet;road.metalness=.04+.12*wet
  fog.density=.0038+rain*.005
  cars.forEach((c,i)=>{
  if(!models[i]){
@@ -89,7 +91,7 @@ export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
  if(garage){
  const p=t.sample(c.s),angle=clock*.00014+.65
  camera.position.set(p.x+6*Math.cos(angle),p.y+2.25,p.z+6*Math.sin(angle))
- look.set(p.x,p.y+.7,p.z);look.x+=Math.sin(angle)*1.55;look.z-=Math.cos(angle)*1.55
+ look.set(p.x,p.y+.7,p.z);look.x-=Math.sin(angle)*1.72;look.z+=Math.cos(angle)*1.72
  }
  camera.lookAt(look);camera.aspect=w/vh;camera.fov=garage?42:62+c.v*.1;camera.updateProjectionMatrix()
  sky.position.copy(camera.position)
@@ -103,9 +105,20 @@ export function view(canvas:HTMLCanvasElement,t:Track,quality=0,paint=mint){
  attr.needsUpdate=true
  }
  renderer.setViewport(0,player?0:h-vh,w,vh);renderer.setScissor(0,player?0:h-vh,w,vh)
- if(composer&&!split)composer.render();else renderer.render(scene,camera)
+ if(composer&&!split){
+ camera.updateMatrixWorld()
+ const u=effects.uniforms
+ u.depthMap.value=composer.readBuffer.depthTexture
+ u.projection.value=camera.projectionMatrix;u.inverseP.value=camera.projectionMatrixInverse
+ u.wet.value=wet;u.rain.value=rain;u.motion.value=blur?c.v*.00012:0;u.clock.value=clock/1000
+ u.headlights.value=night&&!garage?.4+rain:0
+ const star=camera.position.clone().add(new T.Vector3(94,18,34)).project(camera)
+ u.sunUV.value.set(night||star.z>1?-5:star.x*.5+.5,star.y*.5+.5)
+ composer.render()
+ }else renderer.render(scene,camera)
  }
  }
  return {draw,renderer,models,setScale:(value:number)=>scale=value}
 }
+
 

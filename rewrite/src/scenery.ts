@@ -1,7 +1,9 @@
+import {surface} from './effects.ts'
 import * as T from 'three'
 import {decal} from './model.ts'
 import type {Track} from './track.ts'
 export function scenery(scene:T.Scene,t:Track,night:boolean){
+ const bricks=surface(true);for(const map of Object.values(bricks))map.repeat.set(5,5)
  const batches=new Map<string,{matrix:T.Matrix4,color:T.Color}[]>(),o=new T.Object3D()
  function put(s:number,d:number,y:number,w:number,h:number,l:number,color:number,kind='box'){
  const p=t.sample(s,d)
@@ -25,7 +27,7 @@ export function scenery(scene:T.Scene,t:Track,night:boolean){
  put(s,d,6,3.5,7+r*9,3.5,r>.5?0x1a5446:0x385d3b,'pine')
  }else{
  const h=t.id===7?5:7+r*(night?62:14)
- put(s,d,h*.5,12,h,12,t.id===7?[0x257788,0xd25133,0xe0a738][i%3]:night?0x20203e:0xe1c297)
+ put(s,d,h*.5,12,h,12,t.id===7?[0x257788,0xd25133,0xe0a738][i%3]:night?0x20203e:0xe1c297,t.id===2||t.id===7?'brick':'box')
  for(let a=2;a<h;a+=4)put(s,d-side*6.06,a,.15,.66,10,night?(i%3?0xa175ff:0x48faff):0x35495a,'light')
  }
  }
@@ -45,7 +47,7 @@ export function scenery(scene:T.Scene,t:Track,night:boolean){
  const p=t.sample(0);banner.position.set(p.x,p.y+7.55,p.z);banner.rotation.y=p.yaw+Math.PI;banner.translateZ(.75);scene.add(banner)
  for(const [key,items] of batches){
  const geo=key.startsWith('pine')?new T.ConeGeometry(1,1,7):new T.BoxGeometry()
- const batch=new T.InstancedMesh(geo,key.startsWith('light')?new T.MeshBasicMaterial():new T.MeshStandardMaterial(),items.length)
+ const batch=new T.InstancedMesh(geo,key.startsWith('light')?new T.MeshBasicMaterial():new T.MeshStandardMaterial(key.startsWith('brick')?bricks:{}),items.length)
  items.forEach((e,i)=>{batch.setMatrixAt(i,e.matrix);batch.setColorAt(i,e.color)})
  scene.add(batch)
  }

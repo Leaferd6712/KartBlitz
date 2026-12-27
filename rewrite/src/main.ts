@@ -1,4 +1,6 @@
 import './style.css'
+import {minimap} from './map.ts'
+import {audio} from './audio.ts'
 import {join} from './online.ts'
 import {circuit,tracks} from './track.ts'
 import {car,idle,dt,step} from './sim.ts'
@@ -17,11 +19,16 @@ const saveKey='kartblitz3d-v1'
 const data={track:0,quality:0,paint:{...mint},coins:0,power:0,grid:4,laps:1,weather:0,difficulty:1,tyre:1,wing:0,volume:60,keys:['KeyW','KeyS','KeyA','KeyD','KeyX','KeyC','KeyP'],...JSON.parse(localStorage.getItem(saveKey)||'{}')}
 function save(){localStorage.setItem(saveKey,JSON.stringify(data))}
 function menu(){
- const t=circuit(data.track),game=view(canvas,t,data.quality,data.paint)
+ const t=circuit(data.track),game=view(canvas,t,data.quality,data.paint,!!data.blur)
  let race:Race|null=null,paused=false,stamp=0,acc=0,diagnostics=false,frames=0,fps=0,fpsTime=0
  let online:ReturnType<typeof join>|undefined
+ let sound:ReturnType<typeof audio>|undefined
+ const map=minimap(t)
  const showcase=car();showcase.s=22
  const ghost=car(23)
+ const boardKey=()=>'kb3d:times:1:'+t.id+':'+data.weather+':'+data.tyre+':'+data.wing
+ const board=():number[]=>JSON.parse(localStorage.getItem(boardKey())||'[]')
+ const medal=(ticks:number)=>!ticks?'—':t.length*60/ticks>35?'Gold':t.length*60/ticks>27?'Silver':'Bronze'
  const trialKey=()=> 'kb3d:ghost:1:'+t.id+':'+data.weather+':'+data.tyre+':'+data.wing
  const time=(ticks:number)=>ticks?Math.floor(ticks/3600)+':'+((ticks%3600)/60).toFixed(3).padStart(6,'0'):'—'
  const btn=(label:string,action:()=>void,parent:Element=ui.querySelector('article')!)=>{
@@ -49,6 +56,7 @@ function menu(){
  btn('Garage',garage)
  btn('Settings',settings)
  btn('Driving guide',guide)
+ btn('Lap records',()=>{panel('Local time trials','<p>'+tracks[t.id]+' · '+['Clear','Rain','Changing'][data.weather]+' · '+compounds[data.tyre]+'</p>'+ (board().map((v,i)=>'<p>'+ (i+1)+' &nbsp; '+time(v)+' · '+medal(v)+'</p>').join('')||'<p>Set a valid lap to record a time.</p>'));btn('Back',home)})
  }
  function lobby(){
  panel('Online lobby','<p>Choose the same circuit as your host. Up to 12 human drivers.</p><label>Room<input id="room" maxlength="16" value="sprint"></label><label>Server<input id="server" type="url"></label><p id="error"></p>')
@@ -95,7 +103,9 @@ function menu(){
  const labels=['Gas','Brake','Left','Right','Boost','DRS','Pit']
  function settings(){
  panel('Settings')
+ select('Volume','volume',Array.from({length:101},(_,i)=>i+'%'))
  select('Graphics','quality',['Low · 720p cap','Medium · Native','High · Bloom'])
+ btn('High · motion blur '+(data.blur?'on':'off'),()=>{data.blur=!data.blur;save();location.reload()})
  select('Conditions','weather',['Clear','Rain','Changing'])
  select('Tyres','tyre',compounds)
  labels.forEach((name,i)=>{
@@ -114,6 +124,7 @@ function menu(){
  return {gas:k(0),brake:k(1),steer:k(2)-k(3),boost:!!k(4),zone:!!k(5),pit:!!k(6)}
  }
  function start(mode:Mode){
+ sound??=audio();void sound.resume();sound.signal(880)
  const quick=mode==='Quick race'||mode==='Shootout'
  race=new Race(t,{...standard,mode,grid:mode==='Shootout'?2:quick?4:data.grid,laps:quick?1:data.laps,difficulty:quick?0:data.difficulty,weather:quick?0:data.weather,wing:quick?0:data.wing,tyre:quick?1:data.tyre,power:data.power*.45})
  if(mode==='Time trial'){
@@ -134,14 +145,15 @@ function menu(){
  b.onlostpointercapture=()=>keys.delete(data.keys[i])
  }
  }
- function pause(){paused=!paused;ui.querySelector('section button')!.textContent=paused?'Resume':race?.opts.mode==='Time trial'?'End session':'Pause'}
+ function pause(){paused=!paused;if(paused)sound?.mute();ui.querySelector('section button')!.textContent=paused?'Resume':race?.opts.mode==='Time trial'?'End session':'Pause'}
  function results(){
+ sound?.mute()
  if(!race)return
  const order=[...race.cars].sort(rank),pos=order.indexOf(race.cars[0])+1
  const mode=race.opts.mode
  const pay=mode==='Time trial'?0:award(pos,order.length)
  data.coins+=pay;save()
- panel(mode==='Time trial'?'Session results':'Finish · P'+pos,'<p>'+tracks[t.id]+' · '+mode+'</p><p>Best valid lap '+time(race.best||race.cars[0].best)+' · +'+pay+' CR</p>'+order.map((c,i)=>'<div>'+(i+1)+' &nbsp; '+(c.id?'Driver '+(c.id+1):'You')+' &nbsp; '+(c.finish?time(c.finish):'Lap '+(c.lap+1))+'</div>').join(''))
+ panel(mode==='Time trial'?'Session results':'Finish · P'+pos,'<p>'+tracks[t.id]+' · '+mode+'</p><p>Best valid lap '+time(race.best||race.cars[0].best)+' · '+medal(race.best||race.cars[0].best)+' · +'+pay+' CR</p>'+order.map((c,i)=>'<div>'+(i+1)+' &nbsp; '+(c.id?'Driver '+(c.id+1):'You')+' &nbsp; '+(c.finish?time(c.finish):'Lap '+(c.lap+1))+'</div>').join(''))
  btn('Restart',()=>start(mode));btn('Main menu',()=>location.reload())
  race=null
  }
@@ -161,7 +173,7 @@ function menu(){
  else{
  if(online){
  const field=online.cars
- if(field.length)game.draw(field)
+ if(field.length){map(field);game.draw(field);sound?.update(field,t.length,0,data.volume)}
  const c=field[0]
  ui.querySelector('output')!.textContent=online.status+(c?' · P'+([...field].sort(rank).indexOf(c)+1)+' · '+Math.round(c.v*3.6)+' KM/H':'')
  ui.querySelector('section button')!.toggleAttribute('hidden',!online.host)
@@ -170,16 +182,19 @@ function menu(){
  const r=race,c=r.cars[0]
  if(!paused)acc+=Math.min(.25,delta*.001)
  while(acc>=dt&&!r.done){
- const best=r.best
+ const best=r.best,lap=c.lap
  r.update(r.players===2?[input(),input(1)]:[input()])
+ if(r.opts.mode==='Time trial'&&lap!==c.lap&&c.last)localStorage.setItem(boardKey(),JSON.stringify([...board(),c.last].sort((a,b)=>a-b).slice(0,10)))
  if(r.best!==best)localStorage.setItem(trialKey(),JSON.stringify({best:r.best,frames:r.ghost}))
  acc-=dt
  }
+ if(!paused)sound?.update(r.cars,t.length,r.rain,data.volume)
  const cars=[...r.cars],f=r.ghost[Math.floor(c.ticks/3)]
  if(f){ghost.s=f[0];ghost.d=f[1];cars.push(ghost)}
  game.draw(cars,r.wet(c),r.rain,r.players===2,false,now)
- const order=[...r.cars].sort(rank)
+ map(r.cars);const order=[...r.cars].sort(rank)
  ui.querySelector('output')!.textContent=(paused?'PAUSED · ':'')+'P'+(order.indexOf(c)+1)+'/'+order.length+'  LAP '+(c.lap+1)+'  '+time(c.ticks)+'  '+Math.round(c.v*3.6)+' KM/H '+(c.invalid?'INVALID':'')+'\n'+compounds[c.tyre]+' '+Math.round(100-100*c.wear)+'%  ERS '+Math.floor(c.charge)+'% '+(zoneAt(c.s,t)&&r.wet(c)<.38?'DRS':'')+(c.pit?' PIT':'')+'\nBEST '+time(r.best||c.best)+(diagnostics?'  '+fps+' FPS · '+game.renderer.info.render.calls+' calls':'')
+ if(f&&game.models[1]){game.models[1].group.traverse(o=>{if('material' in o){const m=(o as import('three').Mesh).material as import('three').Material;if(!m.userData.ghost){const clone=m.clone();clone.transparent=true;clone.depthWrite=false;clone.opacity=.28;clone.userData.ghost=true;(o as import('three').Mesh).material=clone}}})}
  if(r.players===2){const b=r.cars[1];ui.querySelector('aside')!.textContent='P2 · ARROWS · '+Math.round(b.v*3.6)+' KM/H · LAP '+(b.lap+1)+' · '+time(b.ticks)}
  if(r.done)results()
  }
@@ -199,7 +214,7 @@ if(stress===12||stress===22){
  const times:number[]=[]
  let last=0
  function runGrid(now:number){
- if(last)times.push(now-last)
+ if(last&&now>2000)times.push(now-last)
  last=now
  for(const c of field)c.s+=.25
  game.draw(field,stress===22?1:0,stress===22?1:0,false,false,now)

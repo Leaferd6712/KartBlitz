@@ -1,3 +1,4 @@
+import {coefficients} from './braking.ts'
 import {type Track,clamp,wrap} from './track.ts'
 import {type Car,type Input,car,step,idle,contacts,dt} from './sim.ts'
 export type Mode='Quick race'|'Custom race'|'Time trial'|'Shootout'|'Split screen'|'Online'
@@ -6,11 +7,16 @@ export const standard:Setup={mode:'Quick race',grid:4,laps:1,weather:0,difficult
 export const rank=(a:Car,b:Car)=>a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.s-a.s
 export function ai(t:Track,c:Car,cars:Car[],wet:number,difficulty:number){
  const strength=.67+difficulty*.09+(c.id*7%11)*.011
- let target=69*strength
+ const [b0,b1,b2,b3]=coefficients
+const learned=b0+b1*wet+b2*wet*wet+b3*c.v*c.v/6400
+const fallback=26-10*wet
+// Blend cautiously because the training runs used level, straight asphalt.
+const braking=Number.isFinite(learned)&&learned>0?fallback*.8+clamp(.7/learned,14,32)*.2:fallback
+let target=69*strength
  for(let i=0;i<=140;i+=10){
  const curve=Math.abs(t.sample(c.s+i).curve)
  const limit=Math.sqrt((14-8*wet)/(curve+.0001))*strength
- target=Math.min(target,Math.sqrt(limit**2+i*(26-10*wet)))
+ target=Math.min(target,Math.sqrt(limit**2+i*braking))
  }
  let lane=Math.sin(c.s*.008+c.id)*.8
  for(const other of cars){
@@ -32,6 +38,7 @@ export class Race{
  recording:number[][]=[];ghost:number[][]=[];best=0
  constructor(t:Track,opts:Setup){
  this.t=t;this.opts=opts;this.players=opts.mode==='Split screen'?2:1
+ if(opts.mode==='Time trial')this.recording=[]
  const solo=opts.mode==='Time trial'
  this.cars=Array.from({length:solo?1:opts.mode==='Split screen'?2:opts.grid},(_,i)=>car(i))
  for(const c of this.cars){
@@ -58,7 +65,7 @@ export class Race{
  const wet=this.wet(c),a=inputs[c.id]??ai(this.t,c,this.cars,wet,difficulty)
  if(Math.abs(c.d)<2&&c.v>3)this.line[this.sector(c)]*=.9997
  const lap=c.lap
- if(mode==='Time trial'&&c.ticks%3===0)this.recording.push([+wrap(c.s,this.t.length).toFixed(2),+c.d.toFixed(2)])
+ if(mode==='Time trial'&&c.ticks%3===0&&c.ticks<60*1200)this.recording.push([+wrap(c.s,this.t.length).toFixed(2),+c.d.toFixed(2)])
  step(this.t,c,a,wet)
  if(c.lap>lap){
  if(mode==='Time trial'){

@@ -1,7 +1,7 @@
 import {layouts} from './layouts.ts'
 export const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 export const wrap=(s:number,L:number)=>((s%L)+L)%L
-export const tracks=['Sunset Speedway','Hurricane Pass','Riviera GP','Neon City GP']
+export const tracks=['Sunset Speedway','Hurricane Pass','Riviera GP','Neon City GP','Apex International','Verdant Valley','Solaris Circuit','Port Azure']
 export function circuit(id:number){
  const points=layouts[id], count=points.length
  const at=(i:number)=>points[wrap(i,count)]
@@ -40,3 +40,4 @@ export function circuit(id:number){
  return {id,length,n,ds,sample}
 }
 export type Track=ReturnType<typeof circuit>
+
