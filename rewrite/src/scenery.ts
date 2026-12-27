@@ -30,7 +30,20 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
   }
   for (let i = 0; i < t.n; i++) {
     const s = i * t.ds;
+    const center = t.sample(s);
+    const bridge = t.id === 7 && Math.hypot(center.x - 175, center.z) < 70;
+    const tunnel = t.id === 1 && s > t.length * 0.37 && s < t.length * 0.44;
+    if (bridge && center.y > 0) {
+      put(s, 0, -0.65, 27, 1.2, t.ds + 0.3, 0x474957);
+      if (i % 10 === 0 && Math.abs(center.x - 175) > 19)
+        for (const side of [-1, 1]) put(s, side * 9, -9, 2, 16, 2, 0x4f525d);
+    }
+    if (tunnel) put(s, 0, 8.8, 27, 1, t.ds + 1.4, 0x353644);
     for (const side of [-1, 1]) {
+      if (tunnel) {
+        put(s, side * 12.2, 4, 0.8, 9, t.ds + 1.5, 0x73686b, "brick");
+        put(s, side * 7, 8.12, 0.3, 0.15, t.ds + 0.4, 0xffdcaf, "light");
+      }
       put(
         s,
         side * 8.48,
@@ -65,7 +78,7 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
         put(s, side * 12.4, 4, 0.19, 8, 0.19, 0x303849);
         put(s, side * 11, 8, 3, 0.14, 0.36, 0xfefcf5, "light");
       }
-      if (i % 8 === 0 && s > 72 && s < t.length - 60) {
+      if (!bridge && !tunnel && i % 8 === 0 && s > 72 && s < t.length - 60) {
         const r = Math.abs(Math.sin((i + side) * 19.2721) * 412.2) % 1,
           d = side * (25 + r * 16);
         if ([0, 1, 5].includes(t.id)) {

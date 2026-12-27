@@ -108,7 +108,7 @@ export function view(
   for (const d of [-1, 1]) {
     ribbon(
       d * 8,
-      d * 48,
+      d * (t.id === 7 ? 13 : 30),
       night ? 0x333447 : t.id === 6 ? 0xd39861 : 0x59653b,
       -0.04,
     );

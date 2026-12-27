@@ -19,3 +19,5 @@ For remote testing use an isolated TLS reverse proxy and set the KARTBLITZ_PREVI
 `npm run train` regenerates the braking regression from simulated data. `npm run lint` checks formatting. `npm run check` runs TypeScript, Vite, Node tests and Playwright. `npm run desktop:build` packages an unsigned portable x64 preview on Windows. The Electron preview has its own storage profile.
 
 Use /?grid=12 and /?grid=22 for repeatable camera stress scenes. The frame-time overlay excludes initial startup. These are rendering probes. For acceptance, run real races as described in PROGRESS.md.
+
+Run `node benchmark.mjs 30 --race` after building to measure two 30-second AI races with five seconds of warm-up each. The 720p Low scenario runs 12 drivers on Sunset Speedway. The 1080p High scenario runs 22 drivers in the rain at Neon City. Add `--uncapped` to measure headless throughput without browser frame limiting. This measures animation callbacks during rendering, not frames presented on a physical monitor. Omitting `--race` selects the empty control and the two original render probes.

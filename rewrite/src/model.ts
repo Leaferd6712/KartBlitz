@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export const mint = {
   body: "#12deac",
   accent: "#ffffff",
@@ -211,5 +212,33 @@ export function formula(p: Paint, detail: boolean) {
     }),
     new T.CircleGeometry(1, 16),
   ).rotation.x = -Math.PI / 2;
+  // Keep the player's paint groups editable. Bake other static parts by color
+  // so the number of draw calls doesn't grow with every vane and wheel spoke.
+  const parts = new Map<T.Material, T.BufferGeometry[]>();
+  const combined = new T.MeshStandardMaterial({ vertexColors: true });
+  for (const mesh of [...group.children]) {
+    if (
+      !(mesh instanceof T.Mesh) ||
+      mesh.material.transparent ||
+      mesh === flap ||
+      wheels.includes(mesh)
+    )
+      continue;
+    mesh.updateMatrix();
+    const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    g.deleteAttribute("uv");
+    const material = detail ? mesh.material : combined;
+    if (!detail) {
+      const colors = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3)
+        mesh.material.color.toArray(colors, i);
+      g.setAttribute("color", new T.BufferAttribute(colors, 3));
+    }
+    if (!parts.has(material)) parts.set(material, []);
+    parts.get(material)!.push(g);
+    group.remove(mesh);
+  }
+  for (const [material, pieces] of parts)
+    group.add(new T.Mesh(mergeGeometries(pieces), material));
   return { group, wheels, flap, body, accent, helmet, rims, wing };
 }

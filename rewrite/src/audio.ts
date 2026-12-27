@@ -8,6 +8,14 @@ export function audio() {
   master.gain.value = 0;
   master.connect(limit);
   limit.connect(ctx.destination);
+  const echo = ctx.createDelay(),
+    send = ctx.createGain(),
+    feedback = ctx.createGain();
+  echo.delayTime.value = 0.092;
+  feedback.gain.value = 0.34;
+  send.gain.value = 0;
+  master.connect(send).connect(echo).connect(limit);
+  echo.connect(feedback).connect(echo);
   function sample(seconds: number, noise = false) {
     const buffer = ctx.createBuffer(
         1,
@@ -76,7 +84,19 @@ export function audio() {
     resume: () => ctx.resume(),
     mute: () => master.gain.setTargetAtTime(0, ctx.currentTime, 0.03),
     signal,
-    update(cars: Car[], length: number, rain: number, level: number) {
+    update(
+      cars: Car[],
+      length: number,
+      rain: number,
+      level: number,
+      track: number,
+    ) {
+      const fraction = wrap(cars[0].s, length) / length;
+      send.gain.setTargetAtTime(
+        track === 1 && fraction > 0.37 && fraction < 0.44 ? 0.47 : 0,
+        ctx.currentTime,
+        0.1,
+      );
       master.gain.setTargetAtTime(level / 100, ctx.currentTime, 0.03);
       const c = cars[0],
         distance = (b: Car) =>

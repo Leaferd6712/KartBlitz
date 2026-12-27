@@ -614,7 +614,7 @@ function menu() {
         if (field.length) {
           map(field);
           game.draw(field);
-          sound?.update(field, t.length, 0, data.volume);
+          sound?.update(field, t.length, 0, data.volume, t.id);
         }
         const c = field[0];
         ui.querySelector("output")!.textContent =
@@ -665,7 +665,7 @@ function menu() {
           );
         acc -= dt;
       }
-      if (!paused) sound?.update(r.cars, t.length, r.rain, data.volume);
+      if (!paused) sound?.update(r.cars, t.length, r.rain, data.volume, t.id);
       const cars = r.cars.map((o, i) => {
           const p = lastPos[i];
           return p
@@ -763,17 +763,38 @@ else {
     const t = circuit(stress === 22 ? 3 : 0);
     const game = view(canvas, t, stress === 22 ? 2 : 0);
     const field = Array.from({ length: stress }, (_, i) => car(stress - 1 - i));
+    const benchmark = search.has("race")
+      ? new Race(t, {
+          ...standard,
+          laps: 100,
+          grid: stress,
+          weather: stress === 22 ? 1 : 2,
+        })
+      : null;
+    let credit = 0;
+    let started = 0;
     ui.innerHTML = "<output></output>";
     const times: number[] = [];
     let last = 0;
     function runGrid(now: number) {
-      if (last && now > 2000) times.push(now - last);
+      if (!started) started = now;
+      if (last && now - started > 2000) times.push(now - last);
+      credit += last ? Math.min(250, now - last) : 0;
       last = now;
-      for (const c of field) c.s += 0.25;
+      if (benchmark) {
+        while (credit >= 1000 * dt) {
+          benchmark.update([]);
+          credit -= 1000 * dt;
+        }
+      } else for (const c of field) c.s += 0.25;
       game.draw(
-        field,
-        stress === 22 ? 1 : 0,
-        stress === 22 ? 1 : 0,
+        benchmark ? [...benchmark.cars].reverse() : field,
+        benchmark
+          ? benchmark.wet(benchmark.cars.at(-1)!)
+          : stress === 22
+            ? 1
+            : 0,
+        benchmark ? benchmark.rain : stress === 22 ? 1 : 0,
         false,
         false,
         now,

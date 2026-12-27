@@ -40,3 +40,23 @@ test("momentum transfer and different decks", () => {
   assert.equal(b.v, old);
   assert.ok(Math.abs(t.sample(t.length / 8).y) > 20);
 });
+test("Port Azure cars can cross on separate decks without contact", () => {
+  const track = circuit(7),
+    a = car(),
+    b = car(1);
+  a.s = 175;
+  b.s = 1193;
+  b.d = 0;
+  a.v = 32;
+  b.v = 12;
+  const p = track.sample(a.s),
+    q = track.sample(b.s);
+  assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.5);
+  assert.ok(p.y - q.y > 12);
+  for (let i = 0; i < 30; i++) {
+    contacts(track, [a, b]);
+    step(track, a, idle);
+    step(track, b, idle);
+  }
+  assert.ok(a.v > 29 && b.v < 12 && b.v > 10);
+});

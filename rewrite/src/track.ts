@@ -50,7 +50,10 @@ export function circuit(id: number) {
     return {
       x: a.x + (b.x - a.x) * t,
       z: a.z + (b.z - a.z) * t,
-      y: (id === 1 ? 29 : 5) * Math.sin(u * 2) + 3 * Math.cos(5 * u),
+      y:
+        id === 7
+          ? 8 * Math.cos(u - (175 / length) * 2 * Math.PI)
+          : (id === 1 ? 29 : 5) * Math.sin(u * 2) + 3 * Math.cos(5 * u),
     };
   });
   const node = (i: number) => path[wrap(i, n)];
