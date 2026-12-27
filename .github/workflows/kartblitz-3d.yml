@@ -1,0 +1,48 @@
+name: KartBlitz 3D preview
+on:
+  push:
+    branches: [kartblitz-3d]
+  pull_request:
+    branches: [kartblitz-3d]
+permissions:
+  contents: read
+concurrency:
+  group: kartblitz-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: rewrite
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: rewrite/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+        env:
+          VITE_REVISION: ${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kartblitz-3d
+          path: rewrite/dist/
+          if-no-files-found: error
+      - name: Publish tested preview only
+        if: github.event_name == 'push' && github.ref == 'refs/heads/kartblitz-3d'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.KARTBLITZ_PREVIEW_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Cloudflare preview access missing. The tested artifact is available in this run."
+            exit 0
+          fi
+          npx --no-install wrangler pages deploy dist --project-name kartblitz-3d --branch kartblitz-3d
