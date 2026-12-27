@@ -9,6 +9,158 @@ const keys=new Set<string>()
 
 window.onkeyup=e=>keys.delete(e.code)
 window.onblur=()=>keys.clear()
+import {Race,rank,standard,award,type Mode} from './race.ts'
+import {compounds,zoneAt,type Car} from './sim.ts'
+import {mint} from './model.ts'
+const saveKey='kartblitz3d-v1'
+const data={track:0,quality:0,paint:{...mint},coins:0,power:0,grid:4,laps:1,weather:0,difficulty:1,tyre:1,wing:0,volume:60,keys:['KeyW','KeyS','KeyA','KeyD','KeyX','KeyC','KeyP'],...JSON.parse(localStorage.getItem(saveKey)||'{}')}
+function save(){localStorage.setItem(saveKey,JSON.stringify(data))}
+function menu(){
+ const t=circuit(data.track),game=view(canvas,t,data.quality,data.paint)
+ let race:Race|null=null,paused=false,stamp=0,acc=0,diagnostics=false,frames=0,fps=0,fpsTime=0
+ const showcase=car();showcase.s=22
+ const ghost=car(23)
+ const trialKey=()=> 'kb3d:ghost:1:'+t.id+':'+data.weather+':'+data.tyre+':'+data.wing
+ const time=(ticks:number)=>ticks?Math.floor(ticks/3600)+':'+((ticks%3600)/60).toFixed(3).padStart(6,'0'):'—'
+ const btn=(label:string,action:()=>void,parent:Element=ui.querySelector('article')!)=>{
+ const b=document.createElement('button');b.textContent=label;b.onclick=action;parent.append(b);return b
+ }
+ function panel(title:string,html=''){
+ ui.innerHTML='<article><small>KB / 3D  &nbsp; · &nbsp; '+data.coins+' CR</small><h2>'+title+'</h2>'+html+'</article>'
+ }
+ function select(label:string,k:string,values:(string|number)[],offset=0){
+ const l=document.createElement('label'),s=document.createElement('select')
+ l.textContent=label
+ values.forEach((v,i)=>s.add(new Option(String(v),String(i+offset))))
+ s.value=String(data[k]);s.onchange=()=>{data[k]=Number(s.value);save();if(['track','quality'].includes(k))location.reload()}
+ l.append(s);ui.querySelector('article')!.append(l)
+ }
+ function home(){
+ panel('','<h1>KART<span>BLITZ</span></h1><p class="circuit">'+tracks[t.id]+' · '+(t.length/1000).toFixed(2)+' km</p>')
+ select('Circuit','track',tracks)
+ btn('Quick race',()=>start('Quick race')).className='primary'
+ btn('Time trial',()=>start('Time trial'))
+ btn('Custom race',custom)
+ btn('Shootout',()=>start('Shootout'))
+ btn('Garage',garage)
+ btn('Settings',settings)
+ btn('Driving guide',guide)
+ }
+ function custom(){
+ panel('Race weekend')
+ select('Grid','grid',Array.from({length:19},(_,i)=>4+i),4)
+ select('Laps','laps',Array.from({length:10},(_,i)=>i+1),1)
+ select('Drivers','difficulty',['Rookie','Club','Pro'])
+ select('Conditions','weather',['Clear','Rain','Changing'])
+ select('Tyres','tyre',compounds)
+ select('Downforce','wing',['Low','Balanced','High'],-1)
+ btn('Start race',()=>start('Custom race')).className='primary';btn('Back',home)
+ }
+ function guide(){
+ panel('Driving guide','<p>Follow the road and brake before bends. Keep inside the white lines for valid timed laps. Use Boost on straights and DRS when the zone lights up. Request a pit stop to fit tyres for the current weather near the finish line.</p><p>R restarts · Esc pauses · F3 shows performance. Change driving keys in Settings.</p><p>Preview news · New 3D circuits, dynamic weather and racing rivals. Progress is saved on this device only.</p>')
+ btn('Back',home)
+ }
+ function garage(){
+ panel('Team garage')
+ for(const k of ['body','accent']){
+ const l=document.createElement('label'),el=document.createElement('input');el.type='color';el.value=data.paint[k];l.textContent=k
+ el.oninput=()=>{data.paint[k]=el.value;if(game.models[0]){if(k==='body')game.models[0].body.color.set(el.value);else game.models[0].accent.color.set(el.value)} save()}
+ l.append(el);ui.querySelector('article')!.append(l)
+ }
+ const number=document.createElement('input');number.type='number';number.min='1';number.max='99';number.value=data.paint.number
+ const l=document.createElement('label');l.textContent='Number';l.append(number);ui.querySelector('article')!.append(l)
+ number.onchange=()=>{data.paint.number=Math.max(1,Math.min(99,Math.round(+number.value)));save()}
+ for(const f of ['Gloss','Matte','Metallic'])btn(f,()=>{data.paint.finish=f;save();location.reload()}).className=f===data.paint.finish?'primary':''
+ const cost=150*(1+data.power)
+ btn(data.power===4?'Power · Max':'Upgrade engine · '+cost+' CR',()=>{if(data.coins>=cost&&data.power<4){data.coins-=cost;data.power++;save();garage()}}).disabled=data.power===4||data.coins<cost
+ btn('Save & return',()=>location.reload())
+ }
+ const labels=['Gas','Brake','Left','Right','Boost','DRS','Pit']
+ function settings(){
+ panel('Settings')
+ select('Graphics','quality',['Low · 720p cap','Medium · Native','High · Bloom'])
+ select('Conditions','weather',['Clear','Rain','Changing'])
+ select('Tyres','tyre',compounds)
+ labels.forEach((name,i)=>{
+ const b=btn(name+' · '+data.keys[i].replace('Key',''),()=>{
+ b.textContent='Press a key'
+ document.onkeydown=e=>{e.preventDefault();document.onkeydown=null
+ if(!['KeyR','Escape','F3'].includes(e.code)&&!data.keys.includes(e.code))data.keys[i]=e.code
+ save();settings()}
+ })
+ })
+ btn('Back',()=>{document.onkeydown=null;home()})
+ }
+ function input(i=0){
+ const codes=i?['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Slash','Period','Comma']:data.keys
+ const k=(n:number)=>+keys.has(codes[n])
+ return {gas:k(0),brake:k(1),steer:k(2)-k(3),boost:!!k(4),zone:!!k(5),pit:!!k(6)}
+ }
+ function start(mode:Mode){
+ const quick=mode==='Quick race'||mode==='Shootout'
+ race=new Race(t,{...standard,mode,grid:mode==='Shootout'?2:quick?4:data.grid,laps:quick?1:data.laps,difficulty:quick?0:data.difficulty,weather:quick?0:data.weather,wing:quick?0:data.wing,tyre:quick?1:data.tyre,power:data.power*.45})
+ if(mode==='Time trial'){
+ const pb=JSON.parse(localStorage.getItem(trialKey())||'null')
+ if(pb){race.best=pb.best;race.ghost=pb.frames}
+ }
+ paused=false;keys.clear();acc=0
+ ui.innerHTML='<output></output><aside></aside><nav></nav><section></section>'
+ const toolbar=ui.querySelector('section')!
+ btn(mode==='Time trial'?'End session':'Pause',()=>mode==='Time trial'?results():pause(),toolbar)
+ btn('Restart',()=>start(mode),toolbar)
+ btn('Exit',()=>location.reload(),toolbar)
+ const nav=ui.querySelector('nav')!
+ for(const i of [2,3,4,5,6,1,0]){
+ const b=btn(['GO','BRAKE','◀','▶','BOOST','DRS','PIT'][i],()=>{},nav)
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(data.keys[i])}
+ b.onlostpointercapture=()=>keys.delete(data.keys[i])
+ }
+ }
+ function pause(){paused=!paused;ui.querySelector('section button')!.textContent=paused?'Resume':race?.opts.mode==='Time trial'?'End session':'Pause'}
+ function results(){
+ if(!race)return
+ const order=[...race.cars].sort(rank),pos=order.indexOf(race.cars[0])+1
+ const mode=race.opts.mode
+ const pay=mode==='Time trial'?0:award(pos,order.length)
+ data.coins+=pay;save()
+ panel(mode==='Time trial'?'Session results':'Finish · P'+pos,'<p>'+tracks[t.id]+' · '+mode+'</p><p>Best valid lap '+time(race.best||race.cars[0].best)+' · +'+pay+' CR</p>'+order.map((c,i)=>'<div>'+(i+1)+' &nbsp; '+(c.id?'Driver '+(c.id+1):'You')+' &nbsp; '+(c.finish?time(c.finish):'Lap '+(c.lap+1))+'</div>').join(''))
+ btn('Restart',()=>start(mode));btn('Main menu',()=>location.reload())
+ race=null
+ }
+ window.onkeydown=e=>{
+ if(e.repeat)return
+ if(e.code==='F3'){e.preventDefault();diagnostics=!diagnostics}
+ if(!race)return
+ keys.add(e.code)
+ if(e.code==='KeyR')start(race.opts.mode)
+ if(e.code==='Escape')pause()
+ }
+ function render(now:number){
+ const delta=Math.max(0,now-stamp);stamp=now
+ frames++;if(now-fpsTime>=1000){fps=Math.round(frames*1000/(now-fpsTime));frames=0;fpsTime=now}
+ if(!race){game.draw([showcase],0,0,false,true,now)}
+ else{
+ const r=race,c=r.cars[0]
+ if(!paused)acc+=Math.min(.25,delta*.001)
+ while(acc>=dt&&!r.done){
+ const best=r.best
+ r.update(r.players===2?[input(),input(1)]:[input()])
+ if(r.best!==best)localStorage.setItem(trialKey(),JSON.stringify({best:r.best,frames:r.ghost}))
+ acc-=dt
+ }
+ const cars=[...r.cars],f=r.ghost[Math.floor(c.ticks/3)]
+ if(f){ghost.s=f[0];ghost.d=f[1];cars.push(ghost)}
+ game.draw(cars,r.wet(c),r.rain,r.players===2,false,now)
+ const order=[...r.cars].sort(rank)
+ ui.querySelector('output')!.textContent=(paused?'PAUSED · ':'')+'P'+(order.indexOf(c)+1)+'/'+order.length+'  LAP '+(c.lap+1)+'  '+time(c.ticks)+'  '+Math.round(c.v*3.6)+' KM/H '+(c.invalid?'INVALID':'')+'\n'+compounds[c.tyre]+' '+Math.round(100-100*c.wear)+'%  ERS '+Math.floor(c.charge)+'% '+(zoneAt(c.s,t)&&r.wet(c)<.38?'DRS':'')+(c.pit?' PIT':'')+'\nBEST '+time(r.best||c.best)+(diagnostics?'  '+fps+' FPS · '+game.renderer.info.render.calls+' calls':'')
+ if(r.done)results()
+ }
+ requestAnimationFrame(render)
+ }
+ home();requestAnimationFrame(render)
+}
+if(!canvas.getContext('webgl2'))ui.innerHTML='<article>WebGL 2 is unavailable. Check browser graphics acceleration.</article>'
+else {
 const search=new URLSearchParams(location.search)
 const stress=Number(search.get('grid'))
 if(stress===12||stress===22){
@@ -29,32 +181,7 @@ if(stress===12||stress===22){
  requestAnimationFrame(runGrid)
  }
  requestAnimationFrame(runGrid)
-}else {
-const t=circuit(0)
-const game=view(canvas,t)
-let c=car(),run=false,prev=0,acc=0
-window.onkeydown=e=>{keys.add(e.code);if(e.code==='KeyR')reset()}
-function reset(){c=car();acc=0}
-ui.innerHTML='<article><small>01 / SUNSET SPEEDWAY</small><h1>KART<span>BLITZ</span> 3D</h1><p>WASD to drive · R to restart</p><button>Time trial</button></article>'
-ui.querySelector('button')!.onclick=()=>{
- run=true;ui.innerHTML='<output></output><nav>'+['KeyA','KeyD','KeyS','KeyW'].map((k,i)=>'<button data-key="'+k+'">'+['◀','▶','BRAKE','GO'][i]+'</button>').join('')+'</nav>'
- ui.querySelectorAll('button').forEach(b=>{
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key!)}
- b.onlostpointercapture=()=>keys.delete(b.dataset.key!)
- })
-}
-function frame(now:number){
- acc+=Math.min(.2,(now-prev)/1000);prev=now
- const held=(code:string)=>+keys.has(code)
- while(acc>=dt){
- if(run)step(t,c,{...idle,gas:held('KeyW'),brake:held('KeyS'),steer:held('KeyA')-held('KeyD')})
- acc-=dt
- }
- game.draw([c])
- if(run)ui.querySelector('output')!.textContent='LAP '+(c.lap+1)+'  /  '+(c.ticks*dt).toFixed(2)+'s  /  '+Math.round(c.v*3.6)+' KM/H '+(c.invalid?'OFF TRACK':'')
- requestAnimationFrame(frame)
-}
-requestAnimationFrame(frame)
+}else menu()
 }
 
 
