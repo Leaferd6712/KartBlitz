@@ -10,18 +10,21 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4193 --strictPort",
     "test": "node --test tests/*.test.ts && playwright test",
-    "check": "npm run build && npm test"
+    "check": "npm run build && npm test",
+    "rooms": "node server/start.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
+    "@types/ws": "8.18.2",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "wrangler": "4.177.0"
   },
   "dependencies": {
-    "three": "0.188.0"
+    "three": "0.188.0",
+    "ws": "8.23.4"
   }
 }
