@@ -1,4 +1,5 @@
 import './style.css'
+import {join} from './online.ts'
 import {circuit,tracks} from './track.ts'
 import {car,idle,dt,step} from './sim.ts'
 import {view} from './view.ts'
@@ -18,6 +19,7 @@ function save(){localStorage.setItem(saveKey,JSON.stringify(data))}
 function menu(){
  const t=circuit(data.track),game=view(canvas,t,data.quality,data.paint)
  let race:Race|null=null,paused=false,stamp=0,acc=0,diagnostics=false,frames=0,fps=0,fpsTime=0
+ let online:ReturnType<typeof join>|undefined
  const showcase=car();showcase.s=22
  const ghost=car(23)
  const trialKey=()=> 'kb3d:ghost:1:'+t.id+':'+data.weather+':'+data.tyre+':'+data.wing
@@ -42,9 +44,24 @@ function menu(){
  btn('Time trial',()=>start('Time trial'))
  btn('Custom race',custom)
  btn('Shootout',()=>start('Shootout'))
+ btn('Split screen',()=>start('Split screen'))
+ btn('Online',lobby)
  btn('Garage',garage)
  btn('Settings',settings)
  btn('Driving guide',guide)
+ }
+ function lobby(){
+ panel('Online lobby','<p>Choose the same circuit as your host. Up to 12 human drivers.</p><label>Room<input id="room" maxlength="16" value="sprint"></label><label>Server<input id="server" type="url"></label><p id="error"></p>')
+ const server=document.querySelector<HTMLInputElement>('#server')!
+ server.value=import.meta.env.VITE_ROOM_URL|| (location.protocol==='https:'?'':'ws://127.0.0.1:8789')
+ btn('Join room',()=>{
+ const name=document.querySelector<HTMLInputElement>('#room')!.value
+ try{
+ if(!/^[a-zA-Z0-9_-]{1,16}$/.test(name)||!/^wss?:\/\//.test(server.value))throw Error()
+ online=join(t,name,server.value,()=>input());start('Online')
+ }catch{document.querySelector('#error')!.textContent='Use a room name and a valid WebSocket server address.'}
+ })
+ btn('Back',home)
  }
  function custom(){
  panel('Race weekend')
@@ -106,8 +123,9 @@ function menu(){
  paused=false;keys.clear();acc=0
  ui.innerHTML='<output></output><aside></aside><nav></nav><section></section>'
  const toolbar=ui.querySelector('section')!
- btn(mode==='Time trial'?'End session':'Pause',()=>mode==='Time trial'?results():pause(),toolbar)
- btn('Restart',()=>start(mode),toolbar)
+ if(online)btn('Start grid',()=>online?.start(),toolbar)
+ else btn(mode==='Time trial'?'End session':'Pause',()=>mode==='Time trial'?results():pause(),toolbar)
+ if(!online)btn('Restart',()=>start(mode),toolbar)
  btn('Exit',()=>location.reload(),toolbar)
  const nav=ui.querySelector('nav')!
  for(const i of [2,3,4,5,6,1,0]){
@@ -132,6 +150,7 @@ function menu(){
  if(e.code==='F3'){e.preventDefault();diagnostics=!diagnostics}
  if(!race)return
  keys.add(e.code)
+ if(online)return
  if(e.code==='KeyR')start(race.opts.mode)
  if(e.code==='Escape')pause()
  }
@@ -140,6 +159,14 @@ function menu(){
  frames++;if(now-fpsTime>=1000){fps=Math.round(frames*1000/(now-fpsTime));frames=0;fpsTime=now}
  if(!race){game.draw([showcase],0,0,false,true,now)}
  else{
+ if(online){
+ const field=online.cars
+ if(field.length)game.draw(field)
+ const c=field[0]
+ ui.querySelector('output')!.textContent=online.status+(c?' · P'+([...field].sort(rank).indexOf(c)+1)+' · '+Math.round(c.v*3.6)+' KM/H':'')
+ ui.querySelector('section button')!.toggleAttribute('hidden',!online.host)
+ requestAnimationFrame(render);return
+ }
  const r=race,c=r.cars[0]
  if(!paused)acc+=Math.min(.25,delta*.001)
  while(acc>=dt&&!r.done){
@@ -153,6 +180,7 @@ function menu(){
  game.draw(cars,r.wet(c),r.rain,r.players===2,false,now)
  const order=[...r.cars].sort(rank)
  ui.querySelector('output')!.textContent=(paused?'PAUSED · ':'')+'P'+(order.indexOf(c)+1)+'/'+order.length+'  LAP '+(c.lap+1)+'  '+time(c.ticks)+'  '+Math.round(c.v*3.6)+' KM/H '+(c.invalid?'INVALID':'')+'\n'+compounds[c.tyre]+' '+Math.round(100-100*c.wear)+'%  ERS '+Math.floor(c.charge)+'% '+(zoneAt(c.s,t)&&r.wet(c)<.38?'DRS':'')+(c.pit?' PIT':'')+'\nBEST '+time(r.best||c.best)+(diagnostics?'  '+fps+' FPS · '+game.renderer.info.render.calls+' calls':'')
+ if(r.players===2){const b=r.cars[1];ui.querySelector('aside')!.textContent='P2 · ARROWS · '+Math.round(b.v*3.6)+' KM/H · LAP '+(b.lap+1)+' · '+time(b.ticks)}
  if(r.done)results()
  }
  requestAnimationFrame(render)
