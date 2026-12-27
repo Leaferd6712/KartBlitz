@@ -1,4 +1,5 @@
 import { surface, screenEffects } from "./effects.ts";
+import { chase, steerWheels } from "./mount.ts";
 import * as T from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -7,6 +8,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { scenery } from "./scenery.ts";
+import { entry, exit, pitSide } from "./pits.ts";
 import { formula, mint } from "./model.ts";
 import { type Track, wrap } from "./track.ts";
 import { type Car, zoneAt } from "./sim.ts";
@@ -63,24 +65,31 @@ export function view(
     }),
   );
   scene.add(sky);
-  scenery(scene, t, night);
+  const showTeams = scenery(scene, t, night);
   const road = new T.MeshStandardMaterial({
     color: 0x474854,
     roughness: 0.9,
     side: T.DoubleSide,
   });
-  function ribbon(left: number, right: number, colour: number, h = 0) {
+  function ribbon(
+    left: number,
+    right: number,
+    colour: number,
+    h = 0,
+    start = 0,
+    end = t.n,
+  ) {
     const v = [],
       idx = [],
       uv = [];
-    for (let i = 0; i <= t.n; i++) {
+    for (let i = start; i <= end; i++) {
       for (const d of [left, right]) {
         const p = t.sample(i * t.ds, d);
         v.push(p.x, p.y + h, p.z);
         uv.push(d / 8, i / 4);
       }
-      const k = i * 2;
-      if (i) idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
+      const k = (i - start) * 2;
+      if (k) idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
@@ -105,12 +114,27 @@ export function view(
     );
   };
   ribbon(-8, 8, 0);
+  const first = Math.floor((entry - 6) / t.ds),
+    last = Math.ceil((exit + 5) / t.ds);
+  const side = pitSide(t);
+  ribbon(8 * side, 30 * side, 0x404656, 0, first, last);
+  for (const offset of [12, 16])
+    ribbon(
+      (offset - 0.1) * side,
+      (offset + 0.1) * side,
+      0xffd145,
+      0.045,
+      first,
+      last,
+    );
   for (const d of [-1, 1]) {
     ribbon(
       d * 8,
       d * (t.id === 7 ? 13 : 30),
       night ? 0x333447 : t.id === 6 ? 0xd39861 : 0x59653b,
       -0.04,
+      d === side ? last : 0,
+      d === side ? t.n + first : t.n,
     );
     ribbon(d * 7.6, d * 7.85, 0xffffff, 0.017);
   }
@@ -165,7 +189,48 @@ export function view(
   let width = 0,
     height = 0,
     scale = 1;
-  const look = new T.Vector3();
+  const studio = new T.Scene();
+  studio.background = new T.Color(0x2c243f);
+  studio.environment = scene.environment;
+  studio.add(new T.HemisphereLight(0xfff7ef, 0x8974c1, 1.95));
+  const softbox = new T.DirectionalLight(0xffecea, 2.3);
+  softbox.position.set(1, 5, 3);
+  studio.add(softbox);
+  const base = new T.Mesh(
+    new T.CylinderGeometry(3.92, 4, 0.14, 96),
+    new T.MeshStandardMaterial({
+      color: 0x171a2b,
+      metalness: 0.44,
+      roughness: 0.3,
+    }),
+  );
+  base.position.y = -0.08;
+  studio.add(base);
+  const ring = new T.Mesh(
+    new T.RingGeometry(2.88, 2.96, 96),
+    new T.MeshBasicMaterial({ color: 0x68d6c4 }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.01;
+  studio.add(ring);
+  if (mirror) {
+    studio.add(mirror);
+    mirror.scale.set(0.53, 0.74, 1);
+  }
+  let orbit = 0.72,
+    drag = 0;
+  canvas.onpointerdown = (e) => {
+    if (!canvas.closest(".stage")) return;
+    drag = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (canvas.hasPointerCapture(e.pointerId)) {
+      orbit += (e.clientX - drag) * 0.012;
+      drag = e.clientX;
+    }
+  };
+
   function draw(
     cars: Car[],
     wet = 0,
@@ -179,14 +244,19 @@ export function view(
         quality ? 1 : 1280 / innerWidth,
         quality ? 1 : 720 / innerHeight,
       ) * scale;
-    const w = Math.max(1, Math.floor(innerWidth * ratio)),
-      h = Math.max(2, Math.floor((innerHeight * ratio) / 2) * 2);
+    const w = garage
+        ? Math.max(1, canvas.clientWidth)
+        : Math.max(1, Math.floor(innerWidth * ratio)),
+      h = garage
+        ? Math.max(1, canvas.clientHeight)
+        : Math.max(2, Math.floor((innerHeight * ratio) / 2) * 2);
     if (w !== width || h !== height) {
       width = w;
       height = h;
       renderer.setSize(w, h, false);
       composer?.setSize(w, h);
     }
+    showTeams(cars.reduce((id, c) => (c.id < 22 ? Math.max(id, c.id) : id), 0));
     road.envMapIntensity = 0.035 + wet * 0.74;
     road.envMap = scene.environment;
     road.roughness = 0.97 - 0.45 * wet;
@@ -218,47 +288,37 @@ export function view(
         p.bank + c.roll,
         "YXZ",
       );
-      for (const wheel of wheels) {
-        wheel.rotation.x = c.s / 0.38;
-        if (wheel.position.z > 0) wheel.rotation.y = c.turn * 0.28;
-      }
+      steerWheels(wheels, c.turn);
       flap.rotation.x = zoneAt(c.s, t) && c.v > 32 ? -0.7 : 0;
     });
     models.forEach((m, i) => (m.group.visible = i < cars.length));
-    if (mirror) {
-      mirror.visible = garage;
-      if (garage) {
-        const p = t.sample(cars[0].s);
-        mirror.position.set(p.x, p.y + 0.13, p.z);
-        mirror.rotation.set(-p.grade, p.yaw, p.bank, "YXZ");
-        mirror.rotateX(-Math.PI / 2);
-        models[0].group.position.y += 0.13;
-      }
+    const hero = models[0].group;
+    if (garage) {
+      if (hero.parent !== studio) studio.add(hero);
+      hero.position.set(0, 0.02, 0);
+      hero.rotation.set(0, 0, 0);
+      const radius = Math.max(8.4, (13 * h) / w);
+      camera.position.set(
+        radius * Math.sin(orbit),
+        radius * 0.34,
+        radius * Math.cos(orbit),
+      );
+      camera.lookAt(0, 0.65, 0);
+      camera.aspect = w / h;
+      camera.fov = 34;
+      camera.updateProjectionMatrix();
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, w, h);
+      renderer.render(studio, camera);
+      return;
     }
+    if (hero.parent !== scene) scene.add(hero);
     const vh = split ? h / 2 : h;
     renderer.setScissorTest(split);
     for (let player = 0; player < (split ? 2 : 1); player++) {
-      const c = cars[player],
-        a = t.sample(c.s - 8, c.d),
-        b = t.sample(c.s + 14, c.d * 0.8);
-      camera.position.set(a.x, a.y + 3.42, a.z);
-      look.set(b.x, b.y + 0.54, b.z);
-      if (garage) {
-        const p = t.sample(c.s),
-          angle = clock * 0.00014 + 0.65;
-        camera.position.set(
-          p.x + 7.9 * Math.cos(angle),
-          p.y + 2.8,
-          p.z + 7.9 * Math.sin(angle),
-        );
-        look.set(p.x, p.y + 0.7, p.z);
-        const offset = innerWidth < 760 ? 0 : 1.85;
-        look.x -= Math.sin(angle) * offset;
-        look.z += Math.cos(angle) * offset;
-      }
-      camera.lookAt(look);
+      const c = cars[player];
+      chase(camera, models[player].group);
       camera.aspect = w / vh;
-      camera.fov = garage ? 42 : 62 + c.v * 0.1;
       camera.updateProjectionMatrix();
       sky.position.copy(camera.position);
       drops.visible = rain > 0.02;

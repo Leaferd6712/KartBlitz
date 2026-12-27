@@ -14,7 +14,7 @@
     "rooms": "node server/start.ts",
     "desktop": "electron .",
     "desktop:build": "npm run build && electron-builder --win portable --x64",
-    "train": "node training/braking.ts",
+    "train": "node training/braking.ts && node training/pace.ts && prettier --write src/braking.ts src/pace.ts",
     "format": "prettier --write src server tests training *.ts *.cjs index.html",
     "lint": "prettier --check src server tests training *.ts *.cjs index.html"
   },
@@ -34,7 +34,7 @@
     "three": "0.188.0",
     "ws": "8.23.4"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "KartBlitz 3D racing preview",
   "author": "KartBlitz",
   "main": "desktop.cjs"

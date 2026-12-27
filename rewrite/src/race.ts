@@ -1,3 +1,4 @@
+import { pace } from "./pace.ts";
 import { coefficients } from "./braking.ts";
 import { type Track, clamp, wrap } from "./track.ts";
 import { type Car, type Input, car, step, idle, contacts, dt } from "./sim.ts";
@@ -43,7 +44,10 @@ export function ai(
   wet: number,
   difficulty: number,
 ) {
-  const strength = 0.67 + difficulty * 0.09 + ((c.id * 7) % 11) * 0.011;
+  const [dry, rain] = pace[t.id];
+  const strength =
+    (dry + (rain - dry) * wet) *
+    (0.84 + 0.08 * difficulty - ((c.id * 7) % 11) * 0.003);
   const [b0, b1, b2, b3] = coefficients;
   const learned = b0 + b1 * wet + b2 * wet * wet + (b3 * c.v * c.v) / 6400;
   const fallback = 26 - 10 * wet;
@@ -52,15 +56,15 @@ export function ai(
     Number.isFinite(learned) && learned > 0
       ? fallback * 0.8 + clamp(0.7 / learned, 14, 32) * 0.2
       : fallback;
-  let target = 69 * strength;
-  for (let i = 0; i <= 140; i += 10) {
+  let target = 85 * strength;
+  for (let i = 0; i <= 220; i += 10) {
     const curve = Math.abs(t.sample(c.s + i).curve);
-    const limit = Math.sqrt((14 - 8 * wet) / (curve + 0.0001)) * strength;
+    const limit = Math.sqrt((19 - 7 * wet) / (curve + 0.0001)) * strength;
     target = Math.min(target, Math.sqrt(limit ** 2 + i * braking));
   }
   let lane = Math.sin(c.s * 0.008 + c.id) * 0.8;
   for (const other of cars) {
-    if (other === c || other.finish) continue;
+    if (other === c || other.finish || other.inLane) continue;
     const gap = wrap(other.s - c.s + t.length / 2, t.length) - t.length / 2;
     if (gap > 0 && gap < 22 && Math.abs(other.d - c.d) < 2.8) {
       lane = other.d + (other.d > 0 ? -3.5 : 3.5);

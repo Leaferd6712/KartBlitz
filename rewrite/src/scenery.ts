@@ -1,3 +1,4 @@
+import { entry, exit, pitSide, boxAt, team } from "./pits.ts";
 import { surface } from "./effects.ts";
 import * as T from "three";
 import { decal } from "./model.ts";
@@ -40,6 +41,8 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
     }
     if (tunnel) put(s, 0, 8.8, 27, 1, t.ds + 1.4, 0x353644);
     for (const side of [-1, 1]) {
+      if (side === pitSide(t) && (s > t.length + entry - 6 || s < exit + 4))
+        continue;
       if (tunnel) {
         put(s, side * 12.2, 4, 0.8, 9, t.ds + 1.5, 0x73686b, "brick");
         put(s, side * 7, 8.12, 0.3, 0.15, t.ds + 0.4, 0xffdcaf, "light");
@@ -125,13 +128,91 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
     }
     if (i % 4 === 0) put(s, 0, 0.02, 0.13, 0.01, 2, 0xdbdbcd);
   }
+  const side = pitSide(t);
+  for (let s = entry - 5; s <= exit + 4; s++) {
+    if (s > -153 && s < 4)
+      put(
+        s,
+        side * 11,
+        0.5,
+        0.48,
+        1,
+        1.6,
+        Math.abs(s) % 8 < 4 ? 0xffbe23 : 0x161b29,
+      );
+    if (s % 5 === 0 && s < -150)
+      put(
+        s,
+        side * (7 + (7 * (s - entry)) / 80),
+        0.065,
+        0.35,
+        0.05,
+        2,
+        0x53ffcc,
+        "light",
+      );
+  }
+  for (const s of [entry - 60, entry]) {
+    const sign = decal(
+      s === entry ? "PIT ENTRY    /    72" : "PITS    60 m",
+      "#ffe943",
+      8,
+      1.5,
+    );
+    const p = t.sample(s, side * 11);
+    sign.position.set(p.x, p.y + 4.4, p.z);
+    sign.rotation.y = p.yaw + Math.PI;
+    scene.add(sign);
+    put(s, side * 15, 2.2, 0.2, 5, 0.2, 0xffffff);
+  }
+  const garageCube = new T.BoxGeometry();
+  const garages = Array.from({ length: 11 }, (_, i) => {
+    const group = new T.Group();
+    const s = (boxAt(2 * i) + boxAt(2 * i + 1)) / 2,
+      p = t.sample(s, side * 20);
+    group.position.set(p.x, p.y, p.z);
+    group.rotation.set(-p.grade, p.yaw, p.bank, "YXZ");
+    const color = [0x14dcbc, 0xff5f34, 0x4284ff, 0xffce27, 0xe44577][i % 5];
+    const block = (
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      l: number,
+      hex: number,
+    ) => {
+      const mesh = new T.Mesh(
+        garageCube,
+        new T.MeshStandardMaterial({ color: hex }),
+      );
+      mesh.position.set(x * side, y, z);
+      mesh.scale.set(w, h, l);
+      group.add(mesh);
+    };
+    block(4.8, 2, 0, 0.25, 4, 9, 0x172333);
+    block(2.4, 4.5, 0, 6, 0.55, 9.6, color);
+    for (const z of [-4.4, 4.4]) block(2.4, 2, z, 5, 4.5, 0.35, 0x536073);
+    for (const z of [-5.2, 0, 5.2]) block(-2.5, 0.09, z, 3, 0.06, 0.22, color);
+    const label = decal(
+      "TEAM  " + String(i + 1).padStart(2, "0"),
+      "#ffffff",
+      8.5,
+      1.15,
+    );
+    label.position.set(-0.65 * side, 3.9, 0);
+    label.rotation.y = (-side * Math.PI) / 2;
+    group.add(label);
+    scene.add(group);
+    return group;
+  });
   for (const side of [-1, 1]) put(0, side * 10.8, 4, 0.8, 8, 1, 0x1d2739);
   put(0, 0, 7.55, 22, 1.82, 0.8, 0x17202d);
   for (let i = -8; i < 8; i++)
     for (let j = 0; j < 2; j++)
       put(j, i + 0.5, 0.026, 1, 0.02, 1, (i + j) % 2 ? 0x171723 : 0xffffff);
   for (let i = 0; i < 12; i++) {
-    const s = 20 + i * 4;
+    const s = (side < 0 ? exit + 12 : 20) + i * 4;
     for (let j = 0; j < 6; j++)
       put(
         s,
@@ -168,4 +249,6 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
     });
     scene.add(batch);
   }
+  return (lastId: number) =>
+    garages.forEach((g, i) => (g.visible = i <= team(lastId)));
 }

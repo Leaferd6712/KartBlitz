@@ -32,6 +32,28 @@ Quick Race with three rivals, configurable AI, timed practice and medals, person
 - 6 · Eight layouts, procedural environments, weather shaders, garage, personal records and synthesized sound. Braking model evaluated on 39 held-out cases. 18 Node tests and 6 Edge scenarios passed. Final art, long-run profiling and parity gaps remain in review.
 - 7 · Local development candidate passed formatting, type checking, Vite, 22 Node checks and 9 Edge scenarios. These include a two-browser race, touch, split-screen, replay verification, 12 cars for 20 simulated minutes, wet 22-car AI racing, garage and grid rendering. The final unsigned Windows x64 portable package passed its hidden menu and WebGL smoke test. Port Azure now includes a verified two-level crossing. Hurricane Pass includes an enclosed section with audio feedback.
 
+## 0.1.1 playtest checklist
+
+- [x] Lock the chase view in chassis coordinates. Steer both front wheel assemblies around their hubs.
+- [x] Restore the two-panel paddock, draggable showroom, garage tabs and corner race instruments.
+- [x] Refit braking and search dry and wet pace settings on all eight layouts with 40% initial tyre wear. Run `npm run train` to regenerate the settings.
+- [x] Add marked pit entry, guided approach and exit, paired team garages and a four-button tyre change. Press P before entry or comma for the second local player. Press again before entry to cancel. Service takes at least three seconds and waits for all four tyres. AI service is automatic. A pit lap is ineligible for records.
+
+### Standing start, solo Pro, dry, seconds
+
+The benchmark uses a one-car Race with standard settings, difficulty 2 and no human input. All eight runs passed lap validation before and after tuning. These timings measure simulated time and exclude traffic.
+
+| Circuit | Previous | 0.1.1 |
+| --- | ---: | ---: |
+| Sunset Speedway | 47.6 | 35.8 |
+| Hurricane Pass | 108.8 | 90.6 |
+| Riviera GP | 62.4 | 49.3 |
+| Neon City GP | 101.0 | 85.3 |
+| Apex International | 54.3 | 42.9 |
+| Verdant Valley | 58.0 | 44.7 |
+| Solaris Circuit | 69.2 | 54.4 |
+| Port Azure | 59.6 | 44.5 |
+
 ## Release gates still open
 
 The checked stages above refer to delivered development builds. Production readiness remains open.

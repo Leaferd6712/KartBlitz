@@ -110,6 +110,10 @@ export function host(port = 8789, capacity = 12, dbPath = ":memory:") {
         boost: a.boost === true,
         zone: a.zone === true,
         pit: a.pit === true,
+        wheels:
+          Number.isInteger(a.wheels) && a.wheels >= 0 && a.wheels <= 15
+            ? a.wheels
+            : 0,
       };
     });
   });

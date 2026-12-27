@@ -1,3 +1,4 @@
+import { pitStep } from "./pits.ts";
 import { clamp, wrap, type Track } from "./track.ts";
 export const dt = 1 / 60;
 export const idle = {
@@ -8,7 +9,7 @@ export const idle = {
   zone: false,
   pit: false,
 };
-export type Input = typeof idle;
+export type Input = typeof idle & { wheels?: number };
 export const compounds = ["Soft", "Medium", "Hard", "Intermediate", "Wet"];
 export function car(id = 0) {
   return {
@@ -29,6 +30,10 @@ export function car(id = 0) {
     wear: 0,
     temp: 65,
     pit: 0,
+    inLane: false,
+    pitLine: 0,
+    entryOffset: 0,
+    changed: 0,
     armed: false,
     yaw: 0,
     pitch: 0,
@@ -49,21 +54,8 @@ export function step(t: Track, c: Car, a: Input, wet = 0, h = dt) {
   if (c.finish) return;
   const p = t.sample(c.s),
     s = c.s;
-  if (a.pit && !c.armed && c.pit === 0) c.pit = -1;
-  c.armed = a.pit;
-  if (c.pit < 0 && wrap(c.s, t.length) > t.length - 28) {
-    c.pit = 3;
-    c.v = 0;
-    c.side = 0;
-  }
-  if (c.pit > 0) {
-    c.ticks++;
-    c.pit = Math.max(0, c.pit - h);
-    if (!c.pit) {
-      c.tyre = wet > 0.67 ? 4 : wet > 0.25 ? 3 : 1;
-      c.wear = 0;
-      c.temp = 68;
-    }
+  if (pitStep(t, c, a, wet, h)) {
+    advance(t, c);
     return;
   }
   const zone = a.zone && zoneAt(s, t) && wet < 0.38;
@@ -122,6 +114,9 @@ export function step(t: Track, c: Car, a: Input, wet = 0, h = dt) {
     }
   }
   c.s += c.v * h;
+  advance(t, c);
+}
+function advance(t: Track, c: Car) {
   c.ticks++;
   if (c.s >= (c.lap + c.gate / 8) * t.length) c.gate++;
   if (c.s >= (c.lap + 1) * t.length) {
@@ -139,7 +134,7 @@ export function contacts(t: Track, cars: Car[]) {
     for (let j = i + 1; j < cars.length; j++) {
       let a = cars[i],
         b = cars[j];
-      if (a.finish || b.finish || a.pit > 0 || b.pit > 0) continue;
+      if (a.finish || b.finish || a.inLane || b.inLane) continue;
       let gap = wrap(b.s - a.s + t.length / 2, t.length) - t.length / 2;
       if (gap < 0) {
         [a, b] = [b, a];

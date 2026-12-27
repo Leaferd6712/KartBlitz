@@ -154,10 +154,15 @@ export function formula(p: Paint, detail: boolean) {
   box(0, 0.63, -1.85, 0.23, 1, 0.2, carbon);
   box(0, 0.96, -2, 2.1, 0.12, 0.45, wing);
   const flap = box(0, 1.16, -2, 2.1, 0.24, 0.11, carbon);
-  const wheels = [];
+  const wheels: T.Group[] = [];
   for (const x of [-1, 1]) {
     for (const z of [-1.4, 1.5]) {
-      wheels.push(box(x, 0.39, z, 1, 1, 1, rubber, tyre));
+      const hub = new T.Group();
+      hub.position.set(x, 0.39, z);
+      group.add(hub);
+      wheels.push(hub);
+      const first = group.children.length;
+      box(x, 0.39, z, 1, 1, 1, rubber, tyre);
       if (detail) {
         box(x, 0.39, z, 1, 1, 1, rims, rim);
         box(x, 0.39, z, 1.035, 0.7, 0.7, carbon, rim);
@@ -165,8 +170,13 @@ export function formula(p: Paint, detail: boolean) {
         for (let j = 0; j < 4; j++)
           box(x * 1.258, 0.39, z, 0.018, 0.38, 0.022, rims).rotation.x =
             (j * Math.PI) / 4;
-        box(x * 0.62, 0.34, z, 0.74, 0.09, 0.12, carbon);
       }
+      // Only the wheel assembly steers. Suspension links stay on the chassis.
+      for (const part of group.children.slice(first)) {
+        part.position.sub(hub.position);
+        hub.add(part);
+      }
+      if (detail) box(x * 0.62, 0.34, z, 0.74, 0.09, 0.12, carbon);
     }
     box(x * 1.03, 1.08, -2, 0.08, 0.5, 0.54);
     box(x * 1.02, 0.28, 2, 0.11, 0.27, 0.5, accent);
@@ -217,12 +227,7 @@ export function formula(p: Paint, detail: boolean) {
   const parts = new Map<T.Material, T.BufferGeometry[]>();
   const combined = new T.MeshStandardMaterial({ vertexColors: true });
   for (const mesh of [...group.children]) {
-    if (
-      !(mesh instanceof T.Mesh) ||
-      mesh.material.transparent ||
-      mesh === flap ||
-      wheels.includes(mesh)
-    )
+    if (!(mesh instanceof T.Mesh) || mesh.material.transparent || mesh === flap)
       continue;
     mesh.updateMatrix();
     const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);

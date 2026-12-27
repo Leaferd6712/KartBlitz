@@ -1,4 +1,5 @@
 import "./style.css";
+import { team, entry, pitSide } from "./pits.ts";
 import { pack } from "./trial.ts";
 import { minimap } from "./map.ts";
 import { audio } from "./audio.ts";
@@ -164,10 +165,12 @@ function menu() {
     return b;
   };
   function panel(title: string, html = "") {
+    ui.className = "panel";
+    ui.scrollTop = 0;
     ui.innerHTML =
       "<article><small>KB / 3D  &nbsp; · &nbsp; " +
       data.coins +
-      " CR</small><h2>" +
+      " coins</small><h2>" +
       title +
       "</h2>" +
       html +
@@ -192,25 +195,78 @@ function menu() {
     l.append(s);
     ui.querySelector("article")!.append(l);
   }
+  function stage(parent: Element) {
+    const container = document.createElement("div");
+    container.className = "stage";
+    container.innerHTML =
+      "<small>Your race machine</small><b>Drag to explore your kart</b>";
+    container.append(canvas);
+    parent.append(container);
+    canvas.setAttribute("aria-label", "Drag to rotate your Formula car");
+  }
   function home() {
-    panel(
-      "",
-      '<h1>KART<span>BLITZ</span></h1><p class="circuit">' +
-        tracks[t.id] +
-        " · " +
-        (t.length / 1000).toFixed(2) +
-        " km</p>",
-    );
+    ui.className = "paddock";
+    ui.scrollTop = 0;
+    ui.innerHTML = `<div class="deck">
+    <article class="identity">
+     <header><small>● &nbsp;The paddock</small><b class="coins">Coins ${data.coins}</b><b class="saved">Saved here</b></header>
+     <h1>KART<span>BLITZ</span></h1>
+     <small>Small karts. Big racing.</small><div class="checks"></div>
+    </article>
+    <article class="choices"><small>Buckle up. Boost on.</small>
+    <h2>Let’s race!</h2><p>Chase a personal best or take on the grid.<br>Your next race starts here.</p>
+    <div class="modes"></div><div class="guide"><small>On the grid</small>New to the grid? <button class="help">Try the driving guide.</button> Keyboard or touch. Hold X to boost.</div>
+    <details><summary>More options</summary></details>
+    </article></div>`;
+    const left = ui.querySelector(".identity")!,
+      modes = ui.querySelector(".modes")!;
+    stage(left);
     select("Circuit", "track", tracks);
-    btn("Quick race", () => start("Quick race")).className = "primary";
-    btn("Time trial", () => start("Time trial"));
-    btn("Custom race", custom);
-    btn("Shootout", () => start("Shootout"));
-    btn("Split screen", () => start("Split screen"));
-    btn("Online", lobby);
-    btn("Garage", garage);
-    btn("Settings", settings);
-    btn("Driving guide", guide);
+    const subtitle = document.createElement("div");
+    subtitle.className = "circuit";
+    subtitle.textContent =
+      tracks[t.id] + " · " + (t.length / 1000).toFixed(2) + " km";
+    left.append(subtitle);
+    const row = document.createElement("div");
+    row.className = "rivals";
+    left.append(row);
+    btn("Shootout", () => start("Shootout"), row);
+    btn("Split screen", () => start("Split screen"), row);
+    btn("Online", lobby, row);
+    const icons = [
+      "M5 21V4l6-1 8 2v11l-8-2-6 1M6 9l5-1 8 2M11 3v11m4-10v11",
+      "M9 2h6M12 2v3M18 7l2-2M12 9v5l3 1M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+      "M5 21V3l7 1 8-1v12l-8 1-7-1M5 8l7 1 8-1M12 4v12",
+      "M21 4l-5 5-3-3 5-5a7 7 0 0 0-9 8l-7 8a3 3 0 0 0 4 4l8-8a7 7 0 0 0 7-9Z",
+      "M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 8 6 7M18 5h4q0 8-6 7M12 14v6M7 21h10",
+      "M9 3h6l1 3 3 1 2 5-2 4-3 1-1 4H9l-1-4-3-1-2-4 2-5 3-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    ];
+    function mode(label: string, action: () => void) {
+      const i = modes.childElementCount;
+      const button = btn(label, action, modes);
+      button.setAttribute("aria-label", label);
+      button.innerHTML =
+        '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+        icons[i] +
+        '"/></svg><span>' +
+        label +
+        "</span>";
+    }
+    mode("Quick race", () => start("Quick race"));
+    mode("Time trial", () => start("Time trial"));
+    mode("Custom race", custom);
+    mode("Garage", () => garage());
+    mode("Leaderboard", boards);
+    mode("Settings", settings);
+    ui.querySelector<HTMLButtonElement>(".help")!.onclick = guide;
+    btn("Driving guide", guide, ui.querySelector("details")!);
+    btn("Lap records", boards, ui.querySelector("details")!);
+  }
+  function boards() {
+    panel(
+      "Leaderboard",
+      "<p>" + tracks[t.id] + " · " + compounds[data.tyre] + "</p>",
+    );
     btn("Shared records", () => {
       panel("Verified laps", '<p id="remote"></p>');
       records();
@@ -241,6 +297,7 @@ function menu() {
       );
       btn("Back", home);
     });
+    btn("Back", home);
   }
   function lobby() {
     panel(
@@ -303,76 +360,121 @@ function menu() {
   function guide() {
     panel(
       "Driving guide",
-      "<p>Follow the road and brake before bends. Keep inside the white lines for valid timed laps. Use Boost on straights and DRS when the zone lights up. Request a pit stop to fit tyres for the current weather near the finish line.</p><p>R restarts · Esc pauses · F3 shows performance. Change driving keys in Settings.</p><p>Preview news · New 3D circuits, dynamic weather and racing rivals. Progress is saved on this device only.</p>",
+      "<p>Follow the road and brake before bends. Keep inside the white lines for valid timed laps. Use Boost on straights and DRS when the zone lights up. Press the pit key (default P, comma for player two) before the marked entry. The crew guides you into your team box. Click each of the four tyre buttons to fit weather-appropriate tyres. Press the pit key again before entry to cancel.</p><p>R restarts · Esc pauses · F3 shows performance. Change driving keys in Settings.</p><p>Preview news · New 3D circuits, dynamic weather and racing rivals. Progress is saved on this device only.</p>",
     );
     btn("Back", home);
   }
-  function garage() {
-    panel("Team garage");
-    for (const k of ["body", "accent", "helmet", "rims", "wing"] as const) {
-      const l = document.createElement("label"),
-        el = document.createElement("input");
-      el.type = "color";
-      el.value = data.paint[k];
-      l.textContent = k;
-      el.oninput = () => {
-        data.paint[k] = el.value;
-        if (game.models[0]) {
-          game.models[0][k].color.set(el.value);
+  function garage(upgrades = false) {
+    panel("Garage");
+    ui.className = "panel garage";
+    const card = ui.querySelector("article")!;
+    const tabs = document.createElement("div");
+    tabs.className = "tabs";
+    card.append(tabs);
+    btn("Upgrades", () => garage(true), tabs).className = upgrades
+      ? "active"
+      : "";
+    btn("Paints", () => garage(false), tabs).className = !upgrades
+      ? "active"
+      : "";
+    stage(card);
+    if (!upgrades) {
+      const paints = document.createElement("div");
+      paints.className = "paints";
+      card.append(paints);
+      for (const k of ["body", "accent", "helmet", "rims", "wing"] as const) {
+        const l = document.createElement("label"),
+          el = document.createElement("input");
+        el.type = "color";
+        el.value = data.paint[k];
+        l.textContent = k;
+        el.oninput = () => {
+          data.paint[k] = el.value;
+          if (game.models[0]) {
+            game.models[0][k].color.set(el.value);
+          }
+          save();
+        };
+        l.append(el);
+        const block = document.createElement("div");
+        block.append(l);
+        for (const color of [
+          "#ffffff",
+          "#17dcc4",
+          "#50acff",
+          "#ffca41",
+          "#ff405f",
+          "#bc73ef",
+          "#141928",
+        ]) {
+          const swatch = btn(
+            "",
+            () => {
+              el.value = color;
+              el.dispatchEvent(new Event("input"));
+            },
+            block,
+          );
+          swatch.style.background = color;
+          swatch.setAttribute("aria-label", k + " " + color);
         }
+        paints.append(block);
+      }
+      const number = document.createElement("input");
+      number.type = "number";
+      number.min = "1";
+      number.max = "99";
+      number.value = data.paint.number;
+      const l = document.createElement("label");
+      l.textContent = "Number";
+      l.append(number);
+      ui.querySelector("article")!.append(l);
+      number.onchange = () => {
+        data.paint.number = Math.max(
+          1,
+          Math.min(99, Math.round(+number.value)),
+        );
         save();
       };
-      l.append(el);
-      ui.querySelector("article")!.append(l);
-    }
-    const number = document.createElement("input");
-    number.type = "number";
-    number.min = "1";
-    number.max = "99";
-    number.value = data.paint.number;
-    const l = document.createElement("label");
-    l.textContent = "Number";
-    l.append(number);
-    ui.querySelector("article")!.append(l);
-    number.onchange = () => {
-      data.paint.number = Math.max(1, Math.min(99, Math.round(+number.value)));
-      save();
-    };
-    for (const f of ["Gloss", "Matte", "Metallic"])
-      btn(f, () => {
-        data.paint.finish = f;
-        save();
-        location.reload();
-      }).className = f === data.paint.finish ? "primary" : "";
-    for (const pattern of ["Twin", "Flare", "Clean"])
-      btn(pattern, () => {
-        data.paint.stripe = pattern;
-        save();
-        location.reload();
-      }).className = pattern === data.paint.stripe ? "primary" : "";
-    for (const k of ["brakes", "energy"]) {
-      const amount = (data[k] + 1) * 100;
-      btn(k + " · " + (data[k] === 3 ? "Max" : amount + " CR"), () => {
-        if (data.coins >= amount && data[k] < 3) {
-          data.coins -= amount;
-          data[k]++;
+      for (const f of ["Gloss", "Matte", "Metallic"])
+        btn(f, () => {
+          data.paint.finish = f;
+          sessionStorage.setItem("kbReturn", "garage");
           save();
-          garage();
-        }
-      }).disabled = data.coins < amount || data[k] === 3;
-    }
-    const cost = 150 * (1 + data.power);
-    btn(
-      data.power === 4 ? "Power · Max" : "Upgrade engine · " + cost + " CR",
-      () => {
-        if (data.coins >= cost && data.power < 4) {
-          data.coins -= cost;
-          data.power++;
+          location.reload();
+        }).className = f === data.paint.finish ? "primary" : "";
+      for (const pattern of ["Twin", "Flare", "Clean"])
+        btn(pattern, () => {
+          data.paint.stripe = pattern;
+          sessionStorage.setItem("kbReturn", "garage");
           save();
-          garage();
-        }
-      },
-    ).disabled = data.power === 4 || data.coins < cost;
+          location.reload();
+        }).className = pattern === data.paint.stripe ? "primary" : "";
+    } else {
+      for (const k of ["brakes", "energy"]) {
+        const amount = (data[k] + 1) * 100;
+        btn(k + " · " + (data[k] === 3 ? "Max" : amount + " CR"), () => {
+          if (data.coins >= amount && data[k] < 3) {
+            data.coins -= amount;
+            data[k]++;
+            save();
+            garage(true);
+          }
+        }).disabled = data.coins < amount || data[k] === 3;
+      }
+      const cost = 150 * (1 + data.power);
+      btn(
+        data.power === 4 ? "Power · Max" : "Upgrade engine · " + cost + " CR",
+        () => {
+          if (data.coins >= cost && data.power < 4) {
+            data.coins -= cost;
+            data.power++;
+            save();
+            garage(true);
+          }
+        },
+      ).disabled = data.power === 4 || data.coins < cost;
+    }
     btn("Save & return", () => location.reload());
   }
   const labels = ["Gas", "Brake", "Left", "Right", "Boost", "DRS", "Pit"];
@@ -439,6 +541,67 @@ function menu() {
       home();
     });
   }
+  const wheels = [0, 0];
+  function service(c: ReturnType<typeof car>, i = 0) {
+    let box = ui.querySelector<HTMLDivElement>("#stop" + i);
+    if (!c.inLane && c.pit !== -1) {
+      box?.remove();
+      wheels[i] = 0;
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "stop" + i;
+      box.className = "stop";
+      box.append(document.createElement("b"));
+      for (const [n, name] of [
+        "Front left",
+        "Front right",
+        "Rear left",
+        "Rear right",
+      ].entries()) {
+        const b = btn(
+          name,
+          () => {
+            if (!paused) {
+              wheels[i] |= 1 << n;
+              b.disabled = true;
+            }
+          },
+          box,
+        );
+      }
+      ui.append(box);
+    }
+    const remaining = Math.ceil((c.lap + 1) * t.length + entry - c.s);
+    const message =
+      c.pit > 0
+        ? c.changed === 15
+          ? "Fitting tyres"
+          : "Change all four tyres"
+        : c.inLane
+          ? c.pit === 0
+            ? "Pit exit"
+            : "Entering pits"
+          : "Pit entry " +
+            (pitSide(t) > 0 ? "left" : "right") +
+            " · " +
+            (remaining < -3
+              ? Math.ceil(t.length + remaining)
+              : Math.max(0, remaining)) +
+            " m";
+    box.firstElementChild!.textContent =
+      (race?.players === 2 ? "P" + (i + 1) + " · " : "") +
+      "Team " +
+      (team(c.id) + 1) +
+      " · " +
+      message;
+    if (c.pit <= 0) wheels[i] = 0;
+    box.querySelectorAll("button").forEach((b, n) => {
+      b.hidden = c.pit <= 0;
+      b.disabled = paused || !!((wheels[i] | c.changed) & (1 << n));
+    });
+  }
   function input(i = 0) {
     const codes = i
       ? [
@@ -459,9 +622,14 @@ function menu() {
       boost: !!k(4),
       zone: !!k(5),
       pit: !!k(6),
+      wheels: wheels[i],
     };
   }
   function start(mode: Mode) {
+    wheels.fill(0);
+    document.body.prepend(canvas);
+    canvas.setAttribute("aria-label", "Race circuit");
+    ui.className = mode === "Split screen" ? "split" : "racing";
     sound ??= audio();
     void sound.resume();
     sound.signal(880);
@@ -497,6 +665,13 @@ function menu() {
     ui.innerHTML =
       "<output></output><aside></aside><nav></nav><section></section>";
     const toolbar = ui.querySelector("section")!;
+    if (!online) {
+      const hud = ui.querySelector("output")!;
+      hud.className = "hud";
+      hud.innerHTML =
+        '<div class="rank"></div><div class="trackName"></div><div class="laps"></div><div class="telemetry"><strong></strong><div></div><meter min="0" max="100" aria-label="Boost"></meter><div></div><meter min="0" max="100" aria-label="Tyres"></meter></div><div class="positions"></div>';
+      hud.children[1].textContent = tracks[t.id];
+    }
     if (online) btn("Start grid", () => online?.start(), toolbar);
     else
       btn(
@@ -607,13 +782,15 @@ function menu() {
       }
     }
     if (!race) {
-      game.draw([showcase], 0, 0, false, true, now);
+      if (canvas.closest(".stage"))
+        game.draw([showcase], 0, 0, false, true, now);
     } else {
       if (online) {
         const field = online.cars;
         if (field.length) {
           map(field);
           game.draw(field);
+          service(field[0]);
           sound?.update(field, t.length, 0, data.volume, t.id);
         }
         const c = field[0];
@@ -674,6 +851,9 @@ function menu() {
                 s: p.s + ((o.s - p.s) * acc) / dt,
                 d: p.d + ((o.d - p.d) * acc) / dt,
                 yaw: p.yaw + ((o.yaw - p.yaw) * acc) / dt,
+                turn: p.turn + ((o.turn - p.turn) * acc) / dt,
+                pitch: p.pitch + ((o.pitch - p.pitch) * acc) / dt,
+                roll: p.roll + ((o.roll - p.roll) * acc) / dt,
               }
             : o;
         }),
@@ -684,42 +864,30 @@ function menu() {
         cars.push(ghost);
       }
       game.draw(cars, r.wet(c), r.rain, r.players === 2, false, now);
+      service(c);
+      if (r.players === 2) service(r.cars[1], 1);
       map(r.cars);
       const order = [...r.cars].sort(rank);
-      ui.querySelector("output")!.textContent =
-        (paused ? "PAUSED · " : "") +
-        "P" +
-        (order.indexOf(c) + 1) +
-        "/" +
-        order.length +
-        "  LAP " +
-        (c.lap + 1) +
-        "  " +
-        time(c.ticks) +
-        "  " +
-        Math.round(c.v * 3.6) +
-        " KM/H " +
-        (c.invalid ? "INVALID" : "") +
-        "\n" +
-        compounds[c.tyre] +
-        " " +
-        Math.round(100 - 100 * c.wear) +
-        "%  ERS " +
-        Math.floor(c.charge) +
-        "% " +
-        (zoneAt(c.s, t) && r.wet(c) < 0.38 ? "DRS" : "") +
-        (c.pit ? " PIT" : "") +
-        "\nBEST " +
-        time(r.best || c.best) +
-        (diagnostics
-          ? "  " +
-            fps +
-            " FPS · " +
-            Math.round(factor * 100) +
-            "% · " +
-            game.renderer.info.render.calls +
-            " calls"
-          : "");
+      const [position, , clock, dash, standings] =
+        ui.querySelector("output")!.children;
+      position.textContent = `${paused ? "PAUSED · " : ""}P${order.indexOf(c) + 1}/${order.length}   LAP ${c.lap + 1}`;
+      clock.textContent = `TIME  ${time(c.ticks)}\nBEST  ${time(r.best || c.best)}`;
+      const [speed, boost, energy, tyre, wear] = dash.children;
+      speed.textContent = ` ${Math.round(c.v * 3.6)} KM/H ${c.invalid ? "INVALID" : ""} ${c.pit ? "PIT" : ""}`;
+      boost.textContent = `ERS  ${Math.floor(c.charge)}% ${zoneAt(c.s, t) && r.wet(c) < 0.38 ? "DRS" : ""}`;
+      (energy as HTMLMeterElement).value = c.charge;
+      tyre.textContent =
+        compounds[c.tyre] + "  " + Math.round(100 - 100 * c.wear) + "%";
+      (wear as HTMLMeterElement).value = 100 - 100 * c.wear;
+      standings.textContent = diagnostics
+        ? `${fps} FPS · ${Math.round(factor * 100)}% · ${game.renderer.info.render.calls} calls`
+        : order
+            .slice(0, 4)
+            .map(
+              (driver, i) =>
+                `${i + 1}    ${driver === c ? "You" : "Driver " + (driver.id + 1)}`,
+            )
+            .join("\n");
       if (f && game.models[1]) {
         game.models[1].group.traverse((o) => {
           if ("material" in o) {
@@ -750,7 +918,10 @@ function menu() {
     }
     requestAnimationFrame(render);
   }
-  home();
+  if (sessionStorage.getItem("kbReturn") === "garage") {
+    sessionStorage.removeItem("kbReturn");
+    garage();
+  } else home();
   requestAnimationFrame(render);
 }
 if (!canvas.getContext("webgl2"))
