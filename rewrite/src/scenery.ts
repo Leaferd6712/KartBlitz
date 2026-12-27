@@ -203,6 +203,10 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
     label.position.set(-0.65 * side, 3.9, 0);
     label.rotation.y = (-side * Math.PI) / 2;
     group.add(label);
+    group.traverse((o) => {
+      if (o instanceof T.Mesh && o.geometry === garageCube)
+        o.castShadow = o.receiveShadow = true;
+    });
     scene.add(group);
     return group;
   });
@@ -247,6 +251,7 @@ export function scenery(scene: T.Scene, t: Track, night: boolean) {
       batch.setMatrixAt(i, e.matrix);
       batch.setColorAt(i, e.color);
     });
+    batch.castShadow = batch.receiveShadow = !key.startsWith("light");
     scene.add(batch);
   }
   return (lastId: number) =>

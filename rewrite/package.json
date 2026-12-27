@@ -34,7 +34,7 @@
     "three": "0.188.0",
     "ws": "8.23.4"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "KartBlitz 3D racing preview",
   "author": "KartBlitz",
   "main": "desktop.cjs"

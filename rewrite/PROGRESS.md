@@ -54,6 +54,12 @@ The benchmark uses a one-car Race with standard settings, difficulty 2 and no hu
 | Solaris Circuit | 69.2 | 54.4 |
 | Port Azure | 59.6 | 44.5 |
 
+## 0.1.2 graphics playtest
+
+- [x] Render a 512 × 256 HDR studio environment with Cycles in Blender 5.2. Rebuild from the rewrite directory with `blender --background --factory-startup --python-exit-code 1 --python art/studio.py`. Only High loads the HDR probe.
+- [x] Add High sky volume sampling, a 1024 × 1024 local shadow map and a single screen-space diffuse bounce. Indirect light is an approximation limited to visible geometry. Split-screen skips the post-processing chain.
+- [x] Keep PBR paint, normal and roughness textures, instanced scenery, rain particles, wet-road screen-space reflections and bloom. Reduce dry asphalt glare and daytime bloom.
+
 ## Release gates still open
 
 The checked stages above refer to delivered development builds. Production readiness remains open.
@@ -61,5 +67,5 @@ The checked stages above refer to delivered development builds. Production readi
 - [ ] Publish and roll back on the separate public preview site. GitHub Actions confirmed missing preview access. No project credentials or production bindings were changed.
 - [ ] Provision a separate online service, qualify real connections with latency and loss, and test persistent recovery and abuse limits. The current server is a Node loopback trial with one-lap rooms. It does not offer hosted matchmaking.
 - [ ] On the reference laptop, measure 12-car races at 720p Low for 20 real minutes, plugged in and on battery, then repeat on a named 120 Hz machine with 22 at 1080p High. Record average, p95, p99, 1% lows, memory and stalls. Repeat cold and warm. Check split-screen separately. Browser screenshots and accelerated simulated time cannot certify these targets.
-- [ ] Finish track-specific art and handling validation. The environments and vehicles are procedural. The wet road uses screen-space reflections, the High showroom uses a planar reflector, and lighting uses a generated environment rather than a captured HDR panorama. The current audio blends generated samples and synthesis. Final recorded assets, on-device mix review, bespoke buildings, terrain, full livery tools and final mix remain open.
+- [ ] Finish track-specific art and handling validation. The environments and vehicles are procedural. The wet road uses screen-space reflections. The High showroom combines a planar reflector with a Blender-rendered HDR panorama. The current audio blends generated samples and synthesis. Final recorded assets, on-device mix review, bespoke buildings, terrain, full livery tools and final mix remain open.
 - [ ] Review progression and original feature parity with actual drivers. Local saves are separate. The current tier includes three upgrade categories and personal ghosts. Replay verification uses pseudonyms and has no legacy account migration. Competitive AI uses a trained braking predictor with conventional driving logic. Validate AI traffic and training on unseen weather seeds before promoting a release.

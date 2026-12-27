@@ -3,6 +3,8 @@ import { chase, steerWheels } from "./mount.ts";
 import * as T from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { clouds, volumeNoise } from "./clouds.ts";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -33,7 +35,27 @@ export function view(
     night ? 0x9daeff : 0xffddae,
     night ? 1.2 : 2.4,
   );
-  sun.position.set(-80, 50, 30);
+  const enhanced = quality >= 2;
+  const direction = new T.Vector3(47, 32, 17);
+  sun.position.copy(direction);
+  if (enhanced) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, {
+      left: -36,
+      right: 36,
+      top: 36,
+      bottom: -36,
+      near: 1,
+      far: 124,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.045;
+    sun.shadow.bias = -0.00035;
+    scene.add(sun.target);
+  }
   scene.add(
     sun,
     new T.HemisphereLight(night ? 0xaabbff : 0xffffff, 0x956a77, 1.65),
@@ -53,17 +75,23 @@ export function view(
         horizon: { value: horizon },
         high: { value: new T.Color(night ? 0x09081f : 0x48669c) },
         star: { value: night ? 0 : 1 },
+        volume: { value: enhanced ? volumeNoise() : null },
+        storm: { value: 0 },
+        seconds: { value: 0 },
       },
       vertexShader:
         "varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader: `varying vec3 v; uniform vec3 horizon,high;uniform float star;
+ ${enhanced ? clouds : ""}
  void main(){vec3 dir=normalize(v);float d=distance(dir,normalize(vec3(.94,.18,.34)));
  vec3 c=mix(horizon,high,smoothstep(-.06,.55,dir.y));c+=star*vec3(1.,.59,.25)*(.055/(.03+d)+2.*(1.-smoothstep(.052,.055,d)));
+ ${enhanced ? "c=cloudLight(c,dir,star);" : ""}
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`,
     }),
   );
+  sky.renderOrder = 100;
   scene.add(sky);
   const showTeams = scenery(scene, t, night);
   const road = new T.MeshStandardMaterial({
@@ -96,18 +124,23 @@ export function view(
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    scene.add(
-      new T.Mesh(
-        g,
-        colour === 0
-          ? road
-          : new T.MeshStandardMaterial({ color: colour, side: T.DoubleSide }),
-      ),
+    const strip = new T.Mesh(
+      g,
+      colour === 0
+        ? road
+        : new T.MeshStandardMaterial({ color: colour, side: T.DoubleSide }),
     );
+    strip.receiveShadow = enhanced;
+    scene.add(strip);
   }
   Object.assign(road, surface());
   road.normalScale.set(0.28, 0.28);
   road.onBeforeCompile = (shader) => {
+    // Keep aggregate matte until water collects in the low-roughness patches.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,roughness,.83*smoothstep(.54,.97,roughness));",
+    );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <opaque_fragment>",
       "#include <opaque_fragment>\ngl_FragColor.a=0.5;",
@@ -179,9 +212,9 @@ export function view(
     composer.addPass(
       new UnrealBloomPass(
         new T.Vector2(640, 360),
-        night ? 0.18 : 0.14,
+        night ? 0.18 : 0.065,
         0.25,
-        1.1,
+        night ? 1.1 : 1.8,
       ),
     );
     composer.addPass(new OutputPass());
@@ -192,6 +225,19 @@ export function view(
   const studio = new T.Scene();
   studio.background = new T.Color(0x2c243f);
   studio.environment = scene.environment;
+  if (enhanced) {
+    void import("./studio.hdr?inline")
+      .then(async ({ default: url }) => {
+        const probe = await new HDRLoader().loadAsync(url);
+        probe.mapping = T.EquirectangularReflectionMapping;
+        studio.environment = probe;
+        studio.environmentIntensity = 0.72;
+        canvas.dataset.probe = "cycles";
+      })
+      .catch(() =>
+        console.warn("Studio HDR unavailable, keeping the fallback lighting"),
+      );
+  }
   studio.add(new T.HemisphereLight(0xfff7ef, 0x8974c1, 1.95));
   const softbox = new T.DirectionalLight(0xffecea, 2.3);
   softbox.position.set(1, 5, 3);
@@ -277,6 +323,13 @@ export function view(
           i < 2 || (quality > 1 && i < 4),
         );
         models.push(model);
+        if (enhanced)
+          model.group.traverse((part) => {
+            if (part instanceof T.Mesh && !part.material.transparent) {
+              part.castShadow = true;
+              part.receiveShadow = true;
+            }
+          });
         scene.add(model.group);
       }
       const { group, wheels, flap } = models[i],
@@ -313,11 +366,17 @@ export function view(
       return;
     }
     if (hero.parent !== scene) scene.add(hero);
+    sky.material.uniforms.seconds.value = clock / 1000;
+    sky.material.uniforms.storm.value = rain;
     const vh = split ? h / 2 : h;
     renderer.setScissorTest(split);
     for (let player = 0; player < (split ? 2 : 1); player++) {
       const c = cars[player];
       chase(camera, models[player].group);
+      if (enhanced) {
+        sun.target.position.copy(models[player].group.position);
+        sun.position.copy(sun.target.position).add(direction);
+      }
       camera.aspect = w / vh;
       camera.updateProjectionMatrix();
       sky.position.copy(camera.position);

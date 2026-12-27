@@ -99,6 +99,17 @@ export function screenEffects() {
  occ+=max(0.,dot(normal,normalize(delta))-.16)*(1.-smoothstep(.08,1.5,length(delta)));
  }
  col*=1.-occ*.063;
+ // Approximate one diffuse bounce from nearby visible surfaces in linear HDR.
+ vec3 bounce=vec3(0.);
+ for(int i=0;i<8;i++){
+   float angle=float(i)*2.4;
+   vec2 st=uv+vec2(cos(angle),sin(angle))*(.013+.004*float(i));
+   vec3 ray=positionAt(st)-p;
+   float d2=max(dot(ray,ray),.001);
+   float weight=max(0.,dot(normal,ray)*inversesqrt(d2)-.08)/(1.+d2);
+   bounce+=min(texture2D(tDiffuse,st).rgb,vec3(3.))*weight;
+ }
+ col+=sqrt(max(base.rgb,vec3(.015)))*bounce*.075;
  // The road writes a surface mask in alpha before the output pass.
  if(base.a<.8&&wet>.1&&normal.y>.5){
  vec3 ray=reflect(normalize(p),normal);

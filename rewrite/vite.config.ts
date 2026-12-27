@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   publicDir: "static",
+  assetsInclude: ["**/*.hdr"],
   build: {
     rolldownOptions: {
       output: {
