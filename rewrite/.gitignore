@@ -1,3 +1,4 @@
 release/
 baseline-edge/
 *.tsbuildinfo
+*.sqlite*

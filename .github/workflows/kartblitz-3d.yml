@@ -26,10 +26,12 @@ jobs:
           cache: npm
           cache-dependency-path: rewrite/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npx playwright install --with-deps chromium
       - run: npm run check
         env:
           VITE_REVISION: ${{ github.sha }}
+          VITE_ROOM_URL: ${{ vars.KARTBLITZ_PREVIEW_ROOM_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: kartblitz-3d

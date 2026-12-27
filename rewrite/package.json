@@ -14,7 +14,9 @@
     "rooms": "node server/start.ts",
     "desktop": "electron .",
     "desktop:build": "npm run build && electron-builder --win portable --x64",
-    "train": "node training/braking.ts"
+    "train": "node training/braking.ts",
+    "format": "prettier --write src server tests training *.ts *.cjs index.html",
+    "lint": "prettier --check src server tests training *.ts *.cjs index.html"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

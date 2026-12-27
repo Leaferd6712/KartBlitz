@@ -10,3 +10,4 @@ win:
   target: portable
   signAndEditExecutable: false
 npmRebuild: false
+compression: normal
