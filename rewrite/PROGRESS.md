@@ -5,7 +5,7 @@ Work in rewrite/ on kartblitz-3d. Main baseline 8532a02. No production writes.
 - [x] 0 · Isolate, document parity, verify reference, gate preview
 - [x] 1 · Timed Sunset lap, input, restart, invalid lap rejection
 - [x] 2 · Vehicle dynamics, elevation, replay and two clients
-- [ ] 3 · Surface and car materials, rain, rendering budgets
+- [x] 3 · Surface and car materials, rain, rendering budgets
 - [ ] 4 · Racing AI, weather, upgrades and time trials
 - [ ] 5 · Online rooms, capacity and local competition
 - [ ] 6 · Eight circuits, garage, interface, sound and learning
@@ -22,3 +22,5 @@ Quick Race with three rivals, configurable AI, timed practice and medals, person
 - 1 · Sunset spline, WebGL chase view, timed lap, track limits, touch and keyboard. Simulation gate tests and both Edge scenarios passed.
 
 - 2 · Replay matched across three display rates. 60 vs 120 Hz straight test passed. Two WebSocket clients agreed on server state, forged throttle rejected. Room transport is a local Node trial pending hosting.
+
+- 3 · Three.js retained. Low Sunset with 12 and wet Neon with 22 rendered in Edge. Screenshots reviewed. Headless warmup results are not hardware qualification. Laptop and high-refresh measurements remain open.

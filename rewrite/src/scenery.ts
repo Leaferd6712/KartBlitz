@@ -1,0 +1,53 @@
+import * as T from 'three'
+import {decal} from './model.ts'
+import type {Track} from './track.ts'
+export function scenery(scene:T.Scene,t:Track,night:boolean){
+ const batches=new Map<string,{matrix:T.Matrix4,color:T.Color}[]>(),o=new T.Object3D()
+ function put(s:number,d:number,y:number,w:number,h:number,l:number,color:number,kind='box'){
+ const p=t.sample(s,d)
+ o.position.set(p.x,p.y+y,p.z);o.rotation.set(-p.grade,p.yaw,p.bank,'YXZ');o.scale.set(w,h,l);o.updateMatrix()
+ const key=kind+Math.floor(s/180)
+ if(!batches.has(key))batches.set(key,[])
+ batches.get(key)!.push({matrix:o.matrix.clone(),color:new T.Color(color)})
+ }
+ for(let i=0;i<t.n;i++){
+ const s=i*t.ds
+ for(const side of [-1,1]){
+ put(s,side*8.48,.02,.96,.08,t.ds+.03,i%4<2?0xe84c40:0xfff8ea)
+ put(s,side*11.66,.57,.42,1.14,t.ds+.06,i%12<6?0x263145:0xb7bdc9)
+ if(i%5===0)put(s,side*11.66,1.8,.12,2.4,.12,0x384253)
+ if(i%6===0)put(s,side*11.66,1.17,.46,.12,12.1,night?(side>0?0x23ffdd:0xfe3f9d):0xf8bb4c,'light')
+ if(i%20===0){put(s,side*12.4,4,.19,8,.19,0x303849);put(s,side*11,8,3,.14,.36,0xfefcf5,'light')}
+ if(i%8===0&&s>72&&s<t.length-60){
+ const r=Math.abs(Math.sin((i+side)*19.2721)*412.2)%1,d=side*(25+r*16)
+ if([0,1,5].includes(t.id)){
+ put(s,d,2,.6,6,.6,0x493a35)
+ put(s,d,6,3.5,7+r*9,3.5,r>.5?0x1a5446:0x385d3b,'pine')
+ }else{
+ const h=t.id===7?5:7+r*(night?62:14)
+ put(s,d,h*.5,12,h,12,t.id===7?[0x257788,0xd25133,0xe0a738][i%3]:night?0x20203e:0xe1c297)
+ for(let a=2;a<h;a+=4)put(s,d-side*6.06,a,.15,.66,10,night?(i%3?0xa175ff:0x48faff):0x35495a,'light')
+ }
+ }
+ }
+ if(i%4===0)put(s,0,.02,.13,.01,2,0xdbdbcd)
+ }
+ for(const side of [-1,1])put(0,side*10.8,4,.8,8,1,0x1d2739)
+ put(0,0,7.55,22,1.82,.8,0x17202d)
+ for(let i=-8;i<8;i++)for(let j=0;j<2;j++)put(j,i+.5,.026,1,.02,1,(i+j)%2?0x171723:0xffffff)
+ for(let i=0;i<12;i++){
+ const s=20+i*4
+ for(let j=0;j<6;j++)put(s,-14-j,1.8+j*.5,1,.5,4,[0xd44d43,0x263450,0xeee6ce][(i+j)%3])
+ put(s,-17,8,11,.26,4,0x252f45)
+ put(s,-20,4,.22,8,.22,0x384253)
+ }
+ const banner=decal('K A R T B L I T Z     /     3 D','#82ffda',19,1.72)
+ const p=t.sample(0);banner.position.set(p.x,p.y+7.55,p.z);banner.rotation.y=p.yaw+Math.PI;banner.translateZ(.75);scene.add(banner)
+ for(const [key,items] of batches){
+ const geo=key.startsWith('pine')?new T.ConeGeometry(1,1,7):new T.BoxGeometry()
+ const batch=new T.InstancedMesh(geo,key.startsWith('light')?new T.MeshBasicMaterial():new T.MeshStandardMaterial(),items.length)
+ items.forEach((e,i)=>{batch.setMatrixAt(i,e.matrix);batch.setColorAt(i,e.color)})
+ scene.add(batch)
+ }
+}
+
