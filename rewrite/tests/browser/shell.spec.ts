@@ -7,3 +7,12 @@ test('self-contained preview identifies the build',async({page})=>{
  await expect(page.locator('h1')).toContainText('KARTBLITZ')
  expect(external).toEqual([])
 })
+test('drive and restart',async({page})=>{
+ await page.goto('/')
+ await page.getByRole('button',{name:'Time trial',exact:true}).click()
+ await page.keyboard.down('w')
+ await expect(page.locator('output').first()).toHaveText(/[1-9]\d* KM\/H/,{timeout:15000})
+ await page.keyboard.up('w')
+ await page.keyboard.press('r')
+ await expect(page.locator('output').first()).toContainText(' 0 KM/H')
+})
