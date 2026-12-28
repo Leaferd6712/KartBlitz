@@ -1,0 +1,24 @@
+name: KartBlitz native driving checks
+on:
+  push:
+    branches: [kartblitz-ue5]
+  pull_request:
+    branches: [kartblitz-ue5]
+permissions:
+  contents: read
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node Native/Tools/export-sunset.mjs --check
+      - name: Compile the same motion source used by the Unreal Pawn
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -DKBDRIVE_API= \
+            -INative/KartBlitz/Source/KBDrive/Public \
+            Native/KartBlitz/Source/KBDrive/Private/KBMotion.cpp \
+            Native/Tests/Motion.cpp -o "$RUNNER_TEMP/MotionTest"
+          "$RUNNER_TEMP/MotionTest"

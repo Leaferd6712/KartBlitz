@@ -1,0 +1,13 @@
+.tools/
+.cache/
+Artifacts/
+**/Binaries/
+**/Intermediate/
+**/Saved/
+**/DerivedDataCache/
+.vs/
+*.sln
+*.slnx
+*.vcxproj*
+*.suo
+!KartBlitz/Source/*/Public/
